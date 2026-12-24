@@ -1,0 +1,23 @@
+# 相依套件與建置結果
+node_modules/
+dist/
+__pycache__/
+*.pyc
+
+# 可由 blender/ 內的腳本重新產生（見 README）
+/blender/assets/
+/blender/textures/
+/blender/build/
+*.blend
+*.blend[0-9]*
+
+# 參考照片（第三方圖片，不公開散布）
+/*.jpg
+/*.webp
+
+# 本機檔案
+.env*
+*.log
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

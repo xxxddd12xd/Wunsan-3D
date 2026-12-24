@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>文山高中正門 3D</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 14 16 4l13 10z' fill='%23246848'/><path d='M8 14h16v14H8z' fill='%23a6543e'/></svg>">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="c" aria-label="文山高中正門 3D 場景"></canvas>
+<div id="load"><div><h1>文山高中正門</h1><progress id="bar" max="1" value="0"></progress><p id="loadmsg">載入模型中…</p></div></div>
+<div id="ui" hidden>
+  <nav id="views" aria-label="視角"></nav>
+  <div id="panel">
+    <div class="row" role="group" aria-label="操作">
+      <button id="gate" title="開關伸縮門（也可直接點擊門）">伸縮門</button>
+      <button id="boom" title="升降柵欄（也可直接點擊柵欄機）">柵欄</button>
+      <button id="walk">步行模式</button>
+    </div>
+    <div class="row" role="group" aria-label="顯示">
+      <button id="quality" title="切換高／中／低畫質">畫質：高</button>
+      <button id="info" title="顯示幀率與面數">統計</button>
+      <button id="lodview" title="以顏色標示 LOD：紅 L0、黃 L1、藍 L2">LOD 上色</button>
+    </div>
+    <label class="time"><span id="clock">09:30</span><input id="time" type="range" min="5" max="21" step="0.05" value="9.5" aria-label="時間"></label>
+  </div>
+  <pre id="stats" hidden></pre>
+  <p id="hint"></p>
+  <div id="stick" hidden><i></i></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

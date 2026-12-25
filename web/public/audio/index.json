@@ -1,0 +1,95 @@
+{
+ "bus560": {
+  "file": "bus560.mp3",
+  "loop": [
+   0.15,
+   8.341291666666667
+  ]
+ },
+ "bus760": {
+  "file": "bus760.mp3",
+  "loop": [
+   0.15,
+   6.15
+  ]
+ },
+ "bus1000": {
+  "file": "bus1000.mp3",
+  "loop": [
+   0.15,
+   6.15
+  ]
+ },
+ "bus1300": {
+  "file": "bus1300.mp3",
+  "loop": [
+   0.15,
+   6.15
+  ]
+ },
+ "city": {
+  "file": "city.mp3",
+  "loop": [
+   0.15,
+   32.15
+  ]
+ },
+ "trees": {
+  "file": "trees.mp3",
+  "loop": [
+   0.15,
+   28.15
+  ]
+ },
+ "traffic": {
+  "file": "traffic.mp3",
+  "loop": [
+   0.15,
+   30.15
+  ]
+ },
+ "night": {
+  "file": "night.mp3",
+  "loop": [
+   0.15,
+   24.15
+  ]
+ },
+ "cabin": {
+  "file": "cabin.mp3",
+  "loop": [
+   0.15,
+   24.15
+  ]
+ },
+ "aircon": {
+  "file": "aircon.mp3",
+  "loop": [
+   0.15,
+   10.15
+  ]
+ },
+ "kids": {
+  "file": "kids.mp3",
+  "loop": [
+   0.15,
+   18.9
+  ]
+ },
+ "doorOpen": {
+  "file": "doorOpen.mp3"
+ },
+ "doorSwing": {
+  "file": "doorSwing.mp3"
+ },
+ "doorShut": {
+  "file": "doorShut.mp3"
+ },
+ "drag": {
+  "file": "drag.mp3",
+  "loop": [
+   0.15,
+   8.15
+  ]
+ }
+}

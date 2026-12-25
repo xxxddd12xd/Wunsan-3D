@@ -2,9 +2,11 @@
 import bpy, bmesh, os, math, random, json, zlib
 from math import sin, cos, pi, radians
 from mathutils import Vector as V, Matrix, Quaternion
+import lib_terrain as Tn
 HERE = os.path.dirname(os.path.abspath(__file__)); TEX = HERE + '/textures/'
 R = random.uniform
 class S: Q = 0                                   # 目前輸出的 LOD：0 近、1 中、2 遠
+NPAL = 128                                        # 色票張數上限；網頁端 materials.js 依同一寬度取色（車輛的 veh 色票另為 64）
 MATS = {}; SCALE = {}; FLAT = {}; PAL = []          # FLAT：純色材質 -> 調色盤索引，全部併入單一材質 'flat' 以減少 draw call
 SOLO = ('leaf_stem', 'win_dark', 'win_lit')
 def img(f, data=False):
@@ -12,7 +14,7 @@ def img(f, data=False):
     if data: i.colorspace_settings.name = 'Non-Color'
     return i
 def mat(name, tex=None, color=(.8,.8,.8), rough=.8, metal=0, scale=1, alpha=None, emit=None, cutout=False):
-    if not tex and alpha is None and not emit and name not in SOLO: FLAT[name] = len(PAL); PAL.append([*color, rough, metal]); SCALE[name] = scale; return
+    if not tex and alpha is None and not emit and name not in SOLO: FLAT[name] = len(PAL); PAL.append([*color, rough, metal]); SCALE[name] = scale; assert len(PAL) <= NPAL, '色票超過上限'; return
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; L = nt.links.new
     b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal; b.inputs['Base Color'].default_value = (*color, 1)
     if tex:
@@ -32,17 +34,17 @@ def mat(name, tex=None, color=(.8,.8,.8), rough=.8, metal=0, scale=1, alpha=None
 def make_flat():
     m = bpy.data.materials.new('flat'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; MATS['flat'] = m; SCALE['flat'] = 1
     for k, (n, f) in enumerate((('palette', lambda p: (*p[:3], 1)), ('palette_rm', lambda p: (0, p[3], p[4], 1)))):
-        i = bpy.data.images.new(n, 64, 1, float_buffer=True); i.colorspace_settings.name = 'Non-Color'; i.pixels[:] = [c for j in range(64) for c in f(PAL[j] if j < len(PAL) else (1, 0, 1, 1, 0))]; i.pack(); t = nt.nodes.new('ShaderNodeTexImage'); t.image = i; t.interpolation = 'Closest'
+        i = bpy.data.images.new(n, NPAL, 1, float_buffer=True); i.colorspace_settings.name = 'Non-Color'; i.pixels[:] = [c for j in range(NPAL) for c in f(PAL[j] if j < len(PAL) else (1, 0, 1, 1, 0))]; i.pack(); t = nt.nodes.new('ShaderNodeTexImage'); t.image = i; t.interpolation = 'Closest'
         if not k: nt.links.new(t.outputs[0], b.inputs['Base Color'])
         else: q = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(t.outputs[0], q.inputs[0]); nt.links.new(q.outputs[1], b.inputs['Roughness']); nt.links.new(q.outputs[2], b.inputs['Metallic'])
 class Mesh:
-    """收集多種材質的面，最後輸出成一個物件。s.X 為目前的局部座標"""
-    def __init__(s, name, coll='Scene'): s.name=name; s.coll=coll; s.v=[]; s.f=[]; s.m=[]; s.uv=[]; s.sm=[]; s.n=[]; s.c=[]; s.mats=[]; s.X=Matrix(); s.rich=False
+    """收集多種材質的面，最後輸出成一個物件。s.X 為目前的局部座標。
+    s.lift 把平面設計圖放到地形上：數字 = 整體抬升（建築），函式 (x,y) = 各頂點貼地；s.cut='xy' 沿地形格線切開（地面、標線），'x' 只沿長度切（圍牆）"""
+    def __init__(s, name, coll='Scene', lift=0, cut=None): s.lift=lift; s.cut=cut; s.name=name; s.coll=coll; s.v=[]; s.f=[]; s.m=[]; s.uv=[]; s.sm=[]; s.n=[]; s.c=[]; s.mats=[]; s.X=Matrix(); s.rich=False
     def face(s, m, pts, uv=None, smooth=False, nor=None, col=None):
-        if m in FLAT: uv=[((FLAT[m]+.5)/64,.5)]*len(pts); m='flat'
-        X=s.X; pts=[X @ V(p) for p in pts]; i=len(s.v); s.v+=pts; s.f.append(range(i,i+len(pts))); s.sm.append(smooth)
+        if m in FLAT: uv=[((FLAT[m]+.5)/NPAL,.5)]*len(pts); m='flat'
+        X=s.X; pts=[X @ V(p) for p in pts]
         if m not in s.mats: s.mats.append(m)
-        s.m.append(s.mats.index(m))
         if uv is None:
             n=(pts[1]-pts[0]).cross(pts[2]-pts[0]); k=SCALE[m]
             if n.length<1e-9 and len(pts)>3: n=(pts[2]-pts[0]).cross(pts[3]-pts[0])
@@ -50,9 +52,17 @@ class Mesh:
             if abs(n.z)>.8: uv=[(p.x*k,p.y*k) for p in pts]
             else:
                 t=V((-n.y,n.x,0)).normalized(); b=n.cross(t); uv=[(p.dot(t)*k,p.dot(b)*k) for p in pts]
-        s.uv+=uv
+        if s.cut:
+            assert nor is None and col is None
+            for P in Tn.cut([(*p,*q) for p,q in zip(pts,uv)],s.cut): s._push(m,[V(p[:3]) for p in P],[p[3:] for p in P],smooth)
+            return
+        s._push(m,pts,uv,smooth)
         if nor is not None or col is not None: s.rich=True
         s.n+=nor or [None]*len(pts); s.c+=[col or (1,1,1)]*len(pts) if not col or not hasattr(col[0],'__len__') else col
+    def _push(s,m,pts,uv,smooth):
+        if callable(s.lift): pts=[V((p.x,p.y,p.z+s.lift(p.x,p.y))) for p in pts]
+        elif s.lift: d=V((0,0,s.lift)); pts=[p+d for p in pts]
+        i=len(s.v); s.v+=pts; s.f.append(range(i,i+len(pts))); s.sm.append(smooth); s.m.append(s.mats.index(m)); s.uv+=uv
     def box(s,m,x0,x1,y0,y1,z0,z1,skip=''):
         a,b,c,d=(x0,y0),(x1,y0),(x1,y1),(x0,y1); P=lambda q,z:(q[0],q[1],z)
         for k,(p,q) in zip('frbl',((a,b),(b,c),(c,d),(d,a))):
@@ -125,7 +135,13 @@ class Mesh:
         if bev and S.Q==0:                       # 近景：倒角 + 平坦面保持平整 (harden normals)，讓邊緣吃到高光
             for p in me.polygons: p.use_smooth=True
             o=bpy.data.objects.new('t',me); bpy.context.scene.collection.objects.link(o); md=o.modifiers.new('b','BEVEL'); md.width=bev; md.segments=seg; md.limit_method='ANGLE'; md.angle_limit=radians(38); md.harden_normals=True; md.use_clamp_overlap=True; md.miter_outer='MITER_ARC' if seg>1 else 'MITER_SHARP'
-            m2=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); bpy.data.meshes.remove(me); m2.name=s.name; me=m2
+            m2=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); bpy.data.meshes.remove(me); m2.name=s.name; me=m2; fi=s.mats.index('flat') if 'flat' in s.mats else -1; uv=me.uv_layers[0].uv
+            bad=[p for p in me.polygons if p.material_index==fi and any(uv[l].vector.x<.4/NPAL for l in p.loop_indices)]          # 倒角偶爾產生沒有 UV 的小面，會變成第 0 號色 (金色)：改取相鄰面的色票
+            if bad:
+                near={}; [near.setdefault(v,uv[p.loop_start].vector.x) for p in me.polygons if p.material_index==fi and uv[p.loop_start].vector.x>.4/NPAL for v in p.vertices]
+                for p in bad:
+                    u=next((near[v] for v in p.vertices if v in near),None)
+                    for l in p.loop_indices: uv[l].vector=(u if u is not None else uv[l].vector.x,.5)
         return me
     def done(s,origin=None,bev=0,seg=1): o0=V(origin or (0,0,0)); return place(s.mesh(o0,bev,seg),s.name,s.coll,o0)
 GLYPH=json.load(open(TEX+'glyphs.json',encoding='utf8')); FONT=None; COLL={}
@@ -135,17 +151,21 @@ def place(me,name,coll='Scene',loc=(0,0,0),rz=0,sc=1):
     if coll not in COLL:
         COLL[coll]=bpy.data.collections.new(coll); bpy.context.scene.collection.children.link(COLL[coll])
     o=bpy.data.objects.new(name,me); o.location=loc; o.rotation_euler=(0,0,rz); o.scale=sc if hasattr(sc,'__len__') else (sc,)*3; COLL[coll].objects.link(o); return o
-def lods(name,fn,coll='Scene',bev=.006,seg=1,levels=3,origin=None):
+def lods(name,fn,coll='Scene',bev=.006,seg=1,levels=3,origin=None,lift=0,cut=None):
     """同一個建模函式跑 L0/L1/L2，亂數種子相同所以外形一致"""
     for q in range(levels):
-        S.Q=q; random.seed(zlib.crc32(name.encode())); M=Mesh(f'{name}__L{q}',coll if q==0 else f'LOD{q}'); fn(M); M.X=Matrix(); M.done(origin,bev,seg)
+        S.Q=q; random.seed(zlib.crc32(name.encode())); M=Mesh(f'{name}__L{q}',coll if q==0 else f'LOD{q}',lift,cut); fn(M); M.X=Matrix(); M.done(origin,bev,seg)
     S.Q=0
 PROTO={}; INST={}
 def proto(name,fn,bev=.004,seg=1,levels=3):
     for q in range(levels):
         S.Q=q; random.seed(zlib.crc32(name.encode())); M=Mesh(f'I_{name}__L{q}','Proto'); fn(M); M.X=Matrix(); PROTO[f'{name}__L{q}']=M.done(None,bev,seg)
     S.Q=0; INST.setdefault(name,[])
-def put(name,x,y,z,rz=0,s=1): s=s if hasattr(s,'__len__') else (s,)*3; INST[name].append([round(c,3) for c in (x,y,z,rz%(2*pi),*s)])
+TILT=('Litter','Grass','Manhole','Cone','Scooter','Block')                     # 貼地的小物順著坡面傾斜：實例多記兩個數字 (東西、南北坡度)
+def put(name,x,y,z,rz=0,s=1,lift=None):
+    """z 是離地高度；lift 指定抬升量，用於掛在建築或桿子上的東西"""
+    s=s if hasattr(s,'__len__') else (s,)*3; g=Tn.grad(x,y) if lift is None and name.startswith(TILT) else (0,0)
+    INST[name].append([round(c,3) for c in (x,y,z+(Tn.H(x,y) if lift is None else lift),rz%(2*pi),*s)]+([round(c,3) for c in g] if .012<math.hypot(*g)<.5 else []))
 def rect(x0,x1,y0,y1,c=0):
     if not c: return [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
     return [(x0+c,y0),(x1-c,y0),(x1,y0+c),(x1,y1-c),(x1-c,y1),(x0+c,y1),(x0,y1-c),(x0,y0+c)]

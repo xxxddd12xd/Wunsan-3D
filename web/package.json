@@ -8,7 +8,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "assets": "node tools/assets.mjs",
-    "bake": "vite --open /tools/bake.html"
+    "check": "python ../blender/check_models.py",
+    "test": "npm run check && node tools/terrain-test.mjs && node tools/traffic-test.mjs && node tools/audio-test.mjs",
+    "bake": "vite --open /tools/bake.html",
+    "sfx": "python tools/sfx.py",
+    "sounds": "vite --open /tools/sound.html"
   },
   "dependencies": {
     "three": "^0.188.0",

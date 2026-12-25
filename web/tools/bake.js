@@ -3,16 +3,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-const MIN = [-60, 0, -55], SIZE = [120, 20, 90], [NX, NY, NZ] = [192, 32, 144], N = 160, RES = 2048, COLS = 8, W = NX * COLS, H = NZ * NY / COLS, log = s => document.getElementById('log').textContent = s;
+import { VOL } from '../src/volume.js';
+import { terrain, H as ground } from '../src/terrain.js';
+const { min: MIN, size: SIZE, dim: [NX, NY, NZ] } = VOL, N = 160, RES = 2048, COLS = 8, W = NX * COLS, H = NZ * NY / COLS, log = s => document.getElementById('log').textContent = s;
 try {
   const r = new THREE.WebGLRenderer({ powerPreference: 'high-performance' }); r.autoClear = false; for (const e of ['EXT_color_buffer_float', 'EXT_float_blend']) if (!r.getContext().getExtension(e)) throw Error('需要 ' + e);
   const ktx = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(r), cfg = await (await fetch('/models/scene.json')).json(), { scene: src } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/base.glb');
   const scene = new THREE.Scene(), solid = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), leaf = {}, SKIP = /^(I_)?(Decals|Litter|Grass|Wires|SG_|GateLeaf|Boom|Manhole|Cone)/;
   const M = new THREE.Matrix4(), box = new THREE.Box3();
-  src.updateMatrixWorld(true);
+  src.updateMatrixWorld(true); terrain.set(await (await fetch('/models/terrain.json')).json());
   for (const n of src.children) {
     const m = /^(I_)?(.+?)(?:__L(\d))?$/.exec(n.name); if (SKIP.test(n.name) || (m[3] && m[3] !== '1')) continue; const parts = []; n.traverse(o => o.isMesh && parts.push(o));
-    for (const o of parts) { const t = o.material.name; if (/^(glass|decals)/.test(t)) continue; let mat = solid;
+    for (const o of parts) { const t = o.material.name; if (/^(glass|decals|net)/.test(t)) continue; let mat = solid;
       if (/^leaf_(?!stem)/.test(t)) mat = leaf[t] ??= new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: await ktx.loadAsync(`/tex/lo/${t}.ktx2`), alphaTest: .4 });
       const L = m[1] ? cfg.instances[m[2]] ?? [] : [null]; if (!L.length) continue; const im = new THREE.InstancedMesh(o.geometry, mat, L.length); im.frustumCulled = false;
       L.forEach((v, i) => { M.identity(); if (v) M.compose(new THREE.Vector3(v[0], v[2], -v[1]), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), v[3]), new THREE.Vector3(v[4], v[6], v[5])); im.setMatrixAt(i, M.multiply(o.matrixWorld)); }); scene.add(im); }
@@ -34,6 +36,6 @@ try {
     for (const [a, b, e] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const X = x + a, Y = y + b, Z = z + e; if (X < 0 || Y < 0 || Z < 0 || X >= NX || Y >= NY || Z >= NZ) continue; const p = at(X, Y, Z); if (c[p] > .015) { n++; for (let k = 0; k < 4; k++) s[k] += c[p + k]; } } if (n) { for (let k = 0; k < 4; k++) vol[o + k] = s[k] / n; bad++; } } }
   const out = new Uint8Array(vol.length); let mean = 0; for (let i = 0; i < vol.length; i += 4) { out[i] = Math.min(255, vol[i] * 255 + .5); mean += vol[i]; for (let k = 1; k < 4; k++) out[i + k] = Math.max(0, Math.min(255, (vol[i + k] * .5 + .5) * 255 + .5)); }
   const gz = await new Response(new Blob([out]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(), res = await fetch('/__save-vis', { method: 'POST', body: gz }); if (!res.ok) throw Error('寫檔失敗 ' + res.status);
-  const col = (x, y) => { const X = Math.round((x + 60) / .625), Z = Math.round((-y + 55) / .625); return [1, 3, 6, 12].map(k => +vol[at(X, k, Z)].toFixed(2)); };
+  const col = (x, y) => { const X = Math.round((x + 60) / .625), Z = Math.round((-y + 55) / .625); return [1, 2, 4, 8].map(h => +vol[at(X, Math.floor((ground(x, y) + h - MIN[1]) / SIZE[1] * NY), Z)].toFixed(2)); };
   log(`完成 ${(performance.now() - t0 | 0)} ms，${(gz.byteLength / 1e6).toFixed(2)} MB`); window.__bake = { ms: performance.now() - t0 | 0, bytes: gz.byteLength, mean: mean / (vol.length / 4), filled: bad, street: col(0, -18), underTree: col(27, -7), guard: col(-8, 2), drive: col(0, 12), grove: col(-35, -32) };
 } catch (e) { console.error(e); log('失敗：' + e); window.__bake = { error: String(e.stack) }; }

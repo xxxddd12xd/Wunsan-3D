@@ -254,7 +254,7 @@ for k, f in enumerate(cs): A[k // 4 * 512:(k // 4 + 1) * 512, k % 4 * 512:(k % 4
 Image.fromarray((A * 255).clip(0, 255).astype('uint8'), 'RGBA').save(f'{OUT}/decals.png')
 
 # ---- 匯入的掃描物件貼圖 (冷氣、人孔蓋、配電箱、罩著的車) ----
-for a, src, nm in (('exterior_aircon_unit', 'exterior_aircon_unit_01', 'ph_aircon'), ('water_manhole_cover', 'water_manhole_cover', 'ph_manhole'), ('utility_box_01', 'utility_box_01', 'ph_utilbox'), ('covered_car', 'covered_car', 'ph_car')):
+for a, src, nm in (('exterior_aircon_unit', 'exterior_aircon_unit_01', 'ph_aircon'), ('water_manhole_cover', 'water_manhole_cover', 'ph_manhole'), ('utility_box_01', 'utility_box_01', 'ph_utilbox')):
     for k, e in (('diff', ''), ('nor_gl', '_n'), ('arm', '_arm')): Image.open(f'{AS}/{a}/textures/{src}_{k}_1k.jpg').convert('RGB').save(f'{OUT}/{nm}{e}.jpg', quality=90)
 # 太陽能板：6x10 電池片
 n = 512; y, x = np.mgrid[0:n, 0:n]; cx, cy = x % (n / 6), y % (n / 10); ln = (np.minimum(cx, n / 6 - cx) < 1.6) | (np.minimum(cy, n / 10 - cy) < 1.6); fr = (np.minimum(np.minimum(x, n - x), np.minimum(y, n - y)) < 7); fine = (cx % 9 < 1) * .03
@@ -329,7 +329,7 @@ def outline(ch, S=320, pad=40, font=KAI):
         h = len(L)//2; L = dp(L[:h+1], .45)[:-1] + dp(L[h:] + L[:1], .45)[:-1]
         out.append([(round((x-pad)/S - .5, 4), round(.5 - (y-pad)/S, 4)) for x, y in L])
     return {'adv': f.getlength(ch) / S, 'loops': out}
-G = {c: outline(c) for c in dict.fromkeys('高雄市立文山高級中學縣長楊秋興題高雄市鳳山區文衡路51號')}
+G = {c: outline(c) for c in dict.fromkeys('高雄市立文山高級中學縣長楊秋興題高雄市鳳山區文衡路51號生活動心')}
 G.update({'H' + c: outline(c, font=HEI) for c in '公園路慢'})      # 路面標字用黑體
 json.dump(G, open(f'{OUT}/glyphs.json', 'w', encoding='utf8'), ensure_ascii=False)
 print(len(G), 'glyphs', sum(len(l) for g in G.values() for l in g['loops']), 'pts')

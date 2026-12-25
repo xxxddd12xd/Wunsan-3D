@@ -3,7 +3,7 @@ import os, json, urllib.request, concurrent.futures as cf
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets'); os.makedirs(OUT, exist_ok=True)
 TEX = 'asphalt_04 asphalt_02 pavement_03 concrete_wall_008 concrete_wall_006 dirty_concrete concrete_wall_003 painted_plaster_wall beige_wall_001 japanese_camphor_bark bark_platanus palm_tree_bark brown_mud_leaves_01 leafy_grass granite_tile_03'.split()
 SKY = 'kloofendal_48d_partly_cloudy_puresky kloppenheim_06_puresky qwantani_dusk_2_puresky qwantani_night_puresky'.split()
-MODEL = 'covered_car exterior_aircon_unit water_manhole_cover utility_box_01'.split()
+MODEL = 'exterior_aircon_unit water_manhole_cover utility_box_01'.split()
 LEAF = 'jacaranda_tree searsia_lucida shrub_04 pachira_aquatica_01 grass_bermuda_01 fern_02'.split()     # 只取葉片貼圖，樹形由 2_build_scene.py 產生
 def get(url, tries=4):
     for k in range(tries):

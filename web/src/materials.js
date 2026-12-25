@@ -1,14 +1,16 @@
 // 材質：PBR 掃描貼圖 (KTX2)、天空可見度體積 AO、世界座標髒汙、葉片透光與風、LOD 抖動淡入淡出
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, attribute, uniform, uniformArray, texture, texture3D, uv, positionWorld, positionLocal, normalWorld, normalViewGeometry, normalMap, screenCoordinate, interleavedGradientNoise, float, int, vec2, vec3, vec4, mix, smoothstep, sin, fract, floor, max, dFdx, dFdy, dot, log2, select, varying, hash } from 'three/tsl';
+import { Fn, If, Loop, attribute, mat4, uniform, uniformArray, texture, texture3D, uv, positionWorld, positionLocal, normalWorld, normalViewGeometry, normalMap, screenCoordinate, interleavedGradientNoise, float, int, vec2, vec3, vec4, mix, smoothstep, sin, abs, min, cross, sign, cameraViewMatrix, cameraPosition, fract, floor, max, dFdx, dFdy, dot, log2, select, varying, hash } from 'three/tsl';
 
+import { VOL } from './volume.js';
+import { H } from './terrain.js';
+import { insideHall, hallLight, porchLight, floorReflection, windowGlow } from './hall.js';
 export const U = { time: uniform(0), wind: uniform(1), night: uniform(0), debug: uniform(0), frame: uniform(0), vis: uniform(0), led: uniform(1) };
 const px = (r, g, b, a = 255) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
 const nodes = new Map();                                              // 貼圖名 -> 所有引用它的 texture node，換級時直接換 value
 const T = (name, at) => { const n = texture(px(128, 128, name.endsWith('_n') ? 255 : 128), at ?? uv()); if (!nodes.has(name)) nodes.set(name, []); nodes.get(name).push(n); return n; };
 
 // ---------- 天空可見度體積：離線烘焙的大範圍環境遮蔽 (一階球諧) ----------
-export const VOL = { min: [-60, 0, -55], size: [120, 20, 90], dim: [192, 32, 144] };
 const volTex = new THREE.Data3DTexture(new Uint8Array([255, 128, 191, 128]), 1, 1, 1); volTex.needsUpdate = true; const volNode = texture3D(volTex);
 export function setVolume(bytes) { const [x, y, z] = VOL.dim, t = new THREE.Data3DTexture(bytes, x, y, z); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; volNode.value = t; U.vis.value = 1; }
 const skyVis = Fn(([n, push]) => {
@@ -16,20 +18,28 @@ const skyVis = Fn(([n, push]) => {
   const e = p.sub(.5).abs(), inside = float(1).sub(smoothstep(.44, .5, max(e.x, e.z))).mul(float(1).sub(smoothstep(.85, 1, p.y)));
   const s = volNode.sample(p.clamp(.004, .996)).toVar(), d = s.yzw.mul(2).sub(1), k = float(1.6);
   const v = s.x.add(dot(n, d).mul(k)).div(n.y.mul(.5).mul(k).add(1)).clamp(.04, 1);
-  return mix(1, v.pow(.55).mul(.70).add(.30), inside.mul(U.vis));      // 提亮項近似多次反彈
+  return select(insideHall(positionWorld), float(.07), mix(1, v.pow(.55).mul(.70).add(.30), inside.mul(U.vis)));      // 提亮項近似多次反彈；活動中心室內不吃天光，另由 hall.js 打光
 });
+
+// ---------- 地面高度圖（1 m 一格）：髒汙、車廂內裝以「離地高度」計算，不受坡地影響 ----------
+const GX = 300, GY = 400, groundNode = texture(px(0, 0, 0)), above = (p, n = vec3(0)) => { const q = p.add(n.mul(.6)); return p.y.sub(groundNode.sample(vec2(q.x.add(GX + .5).div(GX * 2 + 1), q.z.add(GY + .5).div(GY * 2 + 1))).level(0).r); };      // 沿法線往外 0.6 m 取樣：擋土牆要看牆前的地面
+export function initGround() {
+  const w = GX * 2 + 1, h = GY * 2 + 1, a = new Uint16Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = THREE.DataUtils.toHalfFloat(H(i - GX, GY - j));
+  const t = new THREE.DataTexture(a, w, h, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; groundNode.value = t;
+}
 
 // ---------- 夜間燈光：著色器內累加，白天以動態分支整段跳過 ----------
 const NL = 14; export const lampPos = Array.from({ length: NL }, () => new THREE.Vector4(0, -99, 0, 1)), lampCol = Array.from({ length: NL }, () => new THREE.Vector3());
 const uPos = uniformArray(lampPos, 'vec4'), uCol = uniformArray(lampCol, 'vec3');
-const lampLight = Fn(([n, wrap]) => {
+const lampSum = count => Fn(([n, wrap]) => {
   const sum = vec3(0).toVar();
-  If(U.night.greaterThan(.01), () => { Loop(NL, ({ i }) => {
+  If(U.night.greaterThan(.01), () => { Loop(count, ({ i }) => {
     const L = uPos.element(i), d = L.xyz.sub(positionWorld).toVar(), l = d.length().toVar(), f = l.div(L.w).pow(4).oneMinus().saturate();
     sum.addAssign(uCol.element(i).mul(dot(n, d.div(l)).add(wrap).div(wrap.add(1)).saturate()).mul(f.mul(f)).div(l.mul(l).add(.4)));
   }); });
   return sum.mul(U.night);
 });
+const lampLight = lampSum(NL), lampLightVeh = lampSum(NL - 1);          // 最後一盞是公車頭燈，不照車輛自己
 
 // ---------- LOD：aFade = (進度, 層級, 亂數)。0~1 淡入，1~2 淡出 ----------
 const aFade = attribute('aFade', 'vec3');
@@ -43,15 +53,90 @@ const wind = Fn(() => {
   return p.add(vec3(sway.add(fl), fl.mul(.7), sway.mul(.55).sub(fl.mul(.6))).mul(U.wind));
 });
 
-const GROUND = /^(asphalt|grass|soil|paving)$/, WEATHER = /^(tile_|brick_|concrete|white_wall|beige|granite|roof_)/, LEAF = /^leaf_/;
-export const mats = {}; let files = { lo: [], hi: [] }, palette, paint = [0, 0];
+const GROUND = /^(asphalt|grass|grass_field|soil|paving)$/, WEATHER = /^(tile_|wall_|brick_|concrete|white_wall|beige|granite|aggregate|roof_)/, LEAF = /^leaf_/;
+export const mats = {}; let files = { lo: [], hi: [] }, palette, paint = [0, 0], vehPalette, vehLamps = [], vehIndex = {};
 const has = n => files.lo.includes(n);
 
-function finish(m, color, ao, wrap = 0) {
+// ---------- 純色材質的表面細節：依種類決定顆粒、刮痕、灰塵、纖維，名稱對應 Blender 的調色盤 ----------
+const SURFACE = [                                                      // [名稱, 顆粒起伏, 刮痕磨損, 灰塵, 纖維方向性]
+  [/^paint_/, .5, 1, .4, 0], [/^court_/, .35, .22, .22, 0], [/^(hall_|stage_front|screen|pane_|acrylic|table_)/, .10, .20, .25, 0], [/^(stage_red|drape_|tarp_|mat_)/, .45, .05, .25, .7], [/^(garage_|fin_|ward_|csu_|glass|win|lamp|lens|water|curtain|gold|plate|paper|chrome)/, 0, .1, .25, 0],
+  [/^(rubber|tyre)/, .55, .25, .9, 0], [/^(vinyl)/, .9, .15, .35, 0], [/^(wood)/, .25, .4, .5, 1], [/^(straw|card)/, .3, .2, .4, .8],
+  [/^(black|plastic|plastic_dk|grey|interior|bed)$/, .7, .35, .6, 0], [/^(cone|pl_(red|blue)|letter_plum|orange)$/, .35, .8, .75, 0],
+  [/^(steel|steel_dark|steel_bright|alu|alloy|bronze)$/, .12, .75, .45, 0], [/^paint$/, .05, 0, .45, 0], [/^(sc_|lens_)/, .05, .25, .30, 0], [/./, .16, .55, .6, 0],
+];
+const surfaceOf = n => SURFACE.find(([r]) => r.test(n)).slice(1);
+const facing = (p, n) => { const a = abs(n); return select(a.y.greaterThan(max(a.x, a.z)), p.xz, select(a.x.greaterThan(a.z), p.zy, p.xy)); };          // 沿最接近的軸投影
+/** p、n：貼圖用的座標與法線（車輛用車身座標，紋路才不會在行駛時滑動）。回傳 { color, rough, bump } */
+function surface(m, base, rough, p, n, s, dirtH = 1) {
+  const q = facing(p, n).toVar(), w = T('wear', q.mul(2.6)), g = T('grunge', q.mul(.85)), up = normalWorld.y.max(0), low = smoothstep(.55, .02, above(positionWorld, normalWorld)).mul(dirtH);
+  const fibre = T('wear', vec2(q.x.mul(5), q.y.mul(.55))).b.sub(.5).mul(s.w), scratch = smoothstep(.16, .60, w.g).mul(s.y), dust = g.b.mul(.75).add(.25).mul(up.mul(.13).add(low.mul(.42)).add(.012)).mul(s.z).clamp(0, .7), lum = dot(base, vec3(.3, .5, .2));
+  let c = base.mul(mix(vec3(1), vec3(g.b.mul(.34).add(.83)), s.y.add(s.z).min(1))).mul(w.r.sub(.5).mul(s.x).mul(.5).add(1)).mul(fibre.mul(1.7).add(1));
+  c = mix(c, mix(vec3(.30, .29, .27), base.mul(.55), smoothstep(.18, .42, lum)), scratch.mul(.55)); c = mix(c, vec3(.205, .180, .145), dust);
+  const near = smoothstep(26, 9, positionWorld.sub(cameraPosition).length()), d = T('wear_n', q.mul(3.7)).xy.sub(.5).mul(s.x.mul(near).mul(1.25)), t = cross(normalWorld, vec3(.31, .17, .93)).normalize(), b = cross(normalWorld, t);
+  if (has('wear_n')) m.normalNode = cameraViewMatrix.transformDirection(normalWorld.add(t.mul(d.x)).add(b.mul(d.y)).normalize());
+  return { color: c, rough: rough.add(dust.mul(.5)).add(scratch.mul(.18)).add(g.b.sub(.5).mul(.16).mul(s.y)).clamp(.04, 1), dust };
+}
+function finish(m, color, ao, wrap = 0, lights = lampLight) {
   m.colorNode = Array.isArray(color) ? vec4(lodTint(color[0]), color[1]) : lodTint(color); m.maskNode = lodMask();
-  m.aoNode = ao; const lamp = lampLight(normalWorld, float(wrap)).mul(color[0] ?? color).mul(.32); m.emissiveNode = m.userData.glow ? lamp.add(m.userData.glow) : lamp; return m;
+  m.aoNode = ao; const base = Array.isArray(color) ? color[0] : color; let lamp = lights(normalWorld, float(wrap)).mul(base).mul(.32); if (lights !== lampLightVeh) lamp = lamp.add(Fn(() => { const c = vec3(0).toVar(); If(insideHall(positionWorld), () => { c.assign(hallLight(normalWorld, U.night)); }).Else(() => { c.assign(porchLight(normalWorld, U.night)); }); return c; })().mul(base)); m.emissiveNode = m.userData.glow ? lamp.add(m.userData.glow) : lamp; return m;
+}
+// ---------- 車輛：烤漆 × 車色、車燈依 aState = (煞車, 左轉, 右轉, 大燈) 發光。prevWorld 供 TRAA 計算移動物件的動態向量 ----------
+const vehicle = m => { m.userData.prevWorld = mat4(attribute('aPrev0', 'vec4'), attribute('aPrev1', 'vec4'), attribute('aPrev2', 'vec4'), attribute('aPrev3', 'vec4')).mul(vec4(positionLocalRaw(), 1)); return m; };
+const positionLocalRaw = () => attribute('position', 'vec3');
+// 車身座標（公尺，原點在包圍盒中心）：頂點以量化座標儲存，乘上矩陣的縮放還原。sight = 車身座標中的視線
+const vehLocal = () => { const c = [0, 1, 2].map(i => attribute('aPrev' + i, 'vec4').xyz), k = c[0].length(), v = positionWorld.sub(cameraPosition); return { p: varying(positionLocalRaw().mul(k)), n: varying(attribute('normal', 'vec3')), sight: varying(vec3(dot(v, c[0]), dot(v, c[1]), dot(v, c[2])).div(k)) }; };
+const behindGlass = (view, L, glass) => Fn(() => { const c = vec3(0).toVar(); If(glass.greaterThan(.3), () => { c.assign(view(L.p, L.sight)); }); return c; })();          // 只有玻璃像素才計算
+/** 汽車假內裝：視線穿過玻璃後，與前後座椅的盒子求交；沒擋到就透過對側車窗看出去 */
+const cabinView = Fn(([p, v]) => {
+  const d = v.normalize().toVar(), inv = vec3(1).div(d.add(vec3(1e-5))), best = float(9).toVar(), col = vec3(.012).toVar();
+  const far = select(d.z.greaterThan(0), float(.72), float(-.72)).sub(p.z).div(d.z).toVar(), h = p.add(d.mul(far)), open = smoothstep(.10, .16, h.y).mul(smoothstep(.56, .50, h.y)).mul(smoothstep(1.25, 1.15, h.x.add(.25).abs())).mul(smoothstep(.03, .06, h.x.add(.38).abs()));
+  col.assign(mix(vec3(.014, .014, .015), vec3(.115, .135, .13), open.mul(smoothstep(.02, .10, d.z.abs()))));
+  for (const [cx, cy, cz, sx, sy, sz, l] of [-.38, .38].flatMap(z => [[-.12, .02, z, .07, .33, .25, 1], [-.17, .42, z, .045, .085, .13, 1.25], [-.98, .02, z, .08, .33, .33, .8], [-1.03, .40, z, .045, .07, .12, 1]]).concat([[.62, .06, 0, .16, .10, .70, .5]])) {
+    const a = vec3(cx - sx, cy - sy, cz - sz).sub(p).mul(inv), b = vec3(cx + sx, cy + sy, cz + sz).sub(p).mul(inv), lo = min(a, b), hi = max(a, b), t0 = max(max(lo.x, lo.y), lo.z).toVar(), t1 = min(min(hi.x, hi.y), hi.z), hit = t1.greaterThan(max(t0, 0)).and(t0.lessThan(best)).and(t0.greaterThan(0));
+    const y = p.y.add(d.y.mul(t0)); col.assign(select(hit, vec3(.060, .057, .054).mul(l).mul(y.sub(cy).div(sy).mul(.35).add(.75)), col)); best.assign(select(hit, t0, best));
+  }
+  return col;
+});
+/** 公車假內裝：天花板燈帶、對側車窗、扶手桿與椅背 */
+const busView = Fn(([p, v]) => {
+  const d = v.normalize().toVar(), eye = above(positionWorld).toVar(), side = select(d.z.greaterThan(0), float(1.16), float(-1.16)), tz = side.sub(p.z).div(d.z).abs(), ty = float(2.86).sub(eye).div(d.y.add(1e-5)), top = d.y.greaterThan(0).and(ty.lessThan(tz));
+  const w = p.add(d.mul(tz)), wy = eye.add(d.y.mul(tz)), pane = smoothstep(.02, .05, abs(fract(w.x.div(1.42)).sub(.5)).oneMinus().sub(.56).negate().add(.40)).mul(smoothstep(1.72, 1.78, wy)).mul(smoothstep(2.74, 2.66, wy));
+  const c = p.add(d.mul(ty)), roof = mix(vec3(.075, .076, .073), vec3(.26, .27, .25), smoothstep(.10, .06, c.z.abs().sub(.45).abs()).mul(smoothstep(.48, .42, abs(fract(c.x.mul(.55)).sub(.5))))), col = select(top, roof, mix(vec3(.035, .036, .036), vec3(.135, .155, .15), pane)).toVar();
+  for (const z of [-.86, .86, -.30, .30]) { const t = float(z).sub(p.z).div(d.z), q = p.add(d.mul(t)), y = eye.add(d.y.mul(t)), in_ = t.greaterThan(.02).and(t.lessThan(tz)), fx = fract(q.x.div(.82)).sub(.5).abs();
+    if (Math.abs(z) > .5) col.assign(select(in_.and(y.lessThan(fx.mul(3.1).pow(6).mul(-.10).add(1.93))).and(fx.lessThan(.33)), vec3(.020, .045, .085).mul(y.sub(1.2).mul(1.2).clamp(.3, 1.3)), col));
+    else col.assign(select(in_.and(fract(q.x.div(2.5)).sub(.5).abs().lessThan(.006).or(abs(y.sub(2.40)).lessThan(.011).and(z > 0 ? float(1).greaterThan(0) : float(0).greaterThan(1)))), vec3(.34, .22, .03), col)); }
+  return col;
+});
+function makeVehicle(name) {
+  const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, roughness: .4 }); m.name = name; vehicle(m); const st = varying(attribute('aState', 'vec4')), ao = skyVis(normalWorld, float(.4)), lampGain = mix(1, .42, U.night), dim = mix(1, .5, U.night), street = c => c.mul(vec3(1, .74, .46)).mul(U.night).mul(.035);      // 夜間壓低月光藍、補一點街燈漫射
+  const L = vehLocal();
+  if (name === 'veh') {
+    const i = floor(uv().x.mul(64)), is = n => float(i.equal(vehIndex[n]).select(1, 0)), P = r => texture(vehPalette, vec2(uv().x, r)), base = P(.125).rgb, rm = P(.375), paint = is('paint'), tint = varying(attribute('aTint', 'vec3'));
+    const white = vec3(1, .95, .84), red = vec3(1, .02, .01), amber = vec3(1, .30, .01);
+    m.userData.glow = white.mul(is('lamp_head').mul(st.w).mul(9).add(is('lamp_drl').mul(st.w).mul(3)).add(is('lamp_roof').mul(st.w).mul(1.4)).add(is('lamp_cabin').mul(st.w).mul(2))).add(red.mul(is('lamp_tail').mul(st.w).mul(1.2).add(is('lamp_brake').mul(st.x.mul(4.5).add(st.w.mul(.5)))))).add(amber.mul(is('lamp_left').mul(st.y).add(is('lamp_right').mul(st.z)).mul(4.5))).mul(lampGain).add(street(mix(base, tint, paint)));
+    const s = texture(vehPalette, vec2(uv().x, .875)), flake = T('wear', facing(L.p, L.n).mul(9)).r.sub(.5), S0 = surface(m, mix(base, tint.mul(flake.mul(.22).add(1)), paint), mix(rm.r, .40, paint), L.p, L.n, s), glass = is('glass');
+    const lamp = vehLamps.reduce((a, n) => a.add(is(n)), float(0)), cell = fract(facing(L.p, L.n).mul(vec2(34, 34))).sub(.5), facet = smoothstep(.62, .1, cell.length()).mul(.75).add(.45);                                      // 燈殼反光杯的格紋
+    const cab = behindGlass(cabinView, L, glass).mul(mix(.42, .05, U.night));
+    const c = mix(mix(S0.color, base.mul(facet), lamp), cab.add(S0.dust.mul(.05)), glass);
+    m.clearcoatNode = paint.mul(S0.dust.mul(1.5).oneMinus().max(.1)).add(lamp.mul(.8)); m.clearcoatRoughnessNode = S0.dust.mul(.6).add(.05); m.roughnessNode = mix(S0.rough, .05, glass); m.metalnessNode = mix(rm.g, .22, paint); return finish(m, c.mul(dim), ao, 0, lampLightVeh);
+  }
+  const t = T('bus'), glass = smoothstep(.36, .2, t.a), coat = smoothstep(.7, .9, t.a), cabin = hash(floor(uv().x.mul(16))).mul(.5).add(.6), g = T('grunge', facing(L.p, L.n).mul(.55)).b, foot = smoothstep(1.35, .35, above(positionWorld)).mul(g.mul(.8).add(.2)).mul(.42).mul(glass.oneMinus());                                    // alpha = 表面種類，見 4_vehicle_textures.py
+  if (has('bus_n')) m.normalNode = normalMap(T('bus_n'), vec2(.42));
+  const cab = behindGlass(busView, L, glass).mul(mix(.50, .14, U.night)); const skin = mix(mix(t.rgb.mul(.86).mul(g.mul(.16).add(.92)), vec3(.21, .185, .15), foot), cab.add(t.rgb.mul(.35)), glass);
+  m.roughnessNode = mix(mix(.6, .38, coat).add(foot.mul(.5)), .05, glass); m.clearcoatNode = coat.mul(foot.mul(1.8).oneMinus().max(.1)); m.clearcoatRoughnessNode = float(.06); m.userData.glow = vec3(1, .86, .62).mul(glass).mul(cabin).mul(st.w).mul(U.night).mul(select(uv().y.greaterThan(.45), float(.006), float(.028))).add(street(t.rgb)); return finish(m, skin.mul(dim), ao, 0, lampLightVeh);
+}
+/** 號誌燈泡：aOn = (是否點亮, 0 圓燈／1 站立人形／2 行走人形) */
+export function signalMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: .35 }); m.name = 'signal'; const on = varying(attribute('aOn', 'vec2')), c = varying(attribute('aCol', 'vec3')), p = uv().sub(.5).mul(2).toVar();
+  const seg = (a, b, r) => { const pa = p.sub(vec2(...a)), ba = vec2(b[0] - a[0], b[1] - a[1]), h = dot(pa, ba).div(dot(ba, ba)).clamp(0, 1); return smoothstep(r + .05, r - .02, pa.sub(ba.mul(h)).length()); };
+  const any = (...l) => l.reduce((a, b) => max(a, b)), headShape = smoothstep(.17, .11, p.sub(vec2(0, .62)).length());
+  const stand = any(headShape, seg([0, .30], [0, -.10], .17), seg([-.09, -.1], [-.09, -.78], .075), seg([.09, -.1], [.09, -.78], .075), seg([-.24, .28], [-.24, -.16], .055), seg([.24, .28], [.24, -.16], .055)), walk = any(headShape, seg([.02, .32], [0, -.08], .14), seg([0, -.1], [.30, -.76], .08), seg([0, -.1], [-.30, -.72], .08), seg([.03, .30], [.36, .0], .055), seg([0, .30], [-.33, .02], .055));
+  const shape = select(on.y.lessThan(.5), float(1), select(on.y.lessThan(1.5), stand, walk)); m.maskNode = on.y.greaterThan(.5).or(p.length().lessThan(.96));
+  const led = smoothstep(.9, .35, fract(p.mul(9)).sub(.5).length().mul(2)).mul(.5).add(.5);                                                                                      // LED 顆粒
+  m.colorNode = mix(vec3(.02), c.mul(.05).add(.010), shape); m.emissiveNode = c.mul(shape).mul(led).mul(on.x).mul(mix(2.3, .8, U.night)); return m;
 }
 function make(name) {
+  if (name === 'veh' || name === 'bus') return makeVehicle(name);
   const S = p => { const m = new THREE.MeshStandardNodeMaterial(p); m.name = name; return m; };
   const wx = positionWorld, wall = vec2(wx.x.add(wx.z), wx.y), N = normalWorld;
   if (LEAF.test(name) && name !== 'leaf_stem') {
@@ -65,19 +150,28 @@ function make(name) {
     return finish(m, [col, t.a.mul(mip.mul(.22).add(1))], c.x.mul(skyVis(N, float(.3))), .5);
   }
   if (name === 'flat') {
-    const m = S({}), P = r => texture(palette, vec2(uv().x, r)); let c = P(.25).rgb; const rm = P(.75), i = uv().x.mul(64);
-    const g = T('grunge', wx.xz.mul(.55)).g, g2 = T('grunge', wx.xz.mul(.07)).b, road = i.greaterThan(paint[0]).and(i.lessThan(paint[1]));   // 路面標線磨損
-    c = c.mul(mix(.86, 1.08, T('grunge', wall.mul(.23)).b)); c = mix(c, mix(c.mul(.92), vec3(.15, .15, .148), smoothstep(.62, .82, g.mul(.72).add(g2.mul(.42))).mul(.8)), select(road, 1, 0));
-    m.roughnessNode = rm.r; m.metalnessNode = rm.g; return finish(m, c, skyVis(N, float(.4)));
+    const m = S({}), P = r => texture(palette, vec2(uv().x, r)); let c = P(.125).rgb; const rm = P(.375), i = uv().x.mul(NPAL);
+    const g = T('grunge', wx.xz.mul(.55)).g, g2 = T('grunge', wx.xz.mul(.07)).b, road = i.greaterThan(paint[0]).and(i.lessThan(paint[1])), court = i.greaterThan(paint[2]).and(i.lessThan(paint[1]));   // 路面標線磨損；球場 PU 面層較耐磨，只有零星褪色
+    c = c.mul(mix(.86, 1.08, T('grunge', wall.mul(.23)).b)); c = mix(c, mix(c.mul(.92), vec3(.15, .15, .148), smoothstep(.62, .82, g.mul(.72).add(g2.mul(.42))).mul(select(court, float(.16), float(.8)))), select(road, 1, 0));
+    const s = surface(m, c, rm.r, wx, N, texture(palette, vec2(uv().x, .875))); m.roughnessNode = s.rough; m.metalnessNode = rm.g; return finish(m, s.color, skyVis(N, float(.4)));
   }
   if (name === 'glass') { const m = new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false, roughness: .05, metalness: 0, side: THREE.DoubleSide }); m.name = name; m.opacityNode = float(.34); m.ior = 1.52; return finish(m, vec3(.06, .085, .085), float(1)); }
-  if (name === 'decals') { const m = S({ transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), t = T(name); return finish(m, [t.rgb, t.a.mul(.85)], skyVis(N, float(.4))); }
+  if (name === 'net') { const m = S({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: .8 }), t = T(name); return finish(m, [t.rgb, t.a], skyVis(N, float(.4))); }
+  if (name === 'hall_floor') {                                         // 綠色 PU 地板：刮痕、鞋印使反光深淺不一
+    const m = S({ roughness: .5, metalness: 0 }), g = T('grunge', wx.xz.mul(.11)), s = T('wear', wx.xz.mul(vec2(.9, .35))), worn = smoothstep(.35, .75, g.g).mul(.5).add(smoothstep(.2, .6, s.g).mul(.5)), c = mix(vec3(.050, .150, .112), vec3(.085, .185, .150), worn).mul(g.b.mul(.35).add(.82)), r = worn.mul(.35).add(.08);
+    m.roughnessNode = r.add(.3); m.userData.glow = floorReflection(r, U.night).mul(worn.mul(.45).oneMinus()); return finish(m, c, float(.05));
+  }
+  if (name === 'win_in') { const m = S({ roughness: .4 }); m.userData.glow = windowGlow(U.night); return finish(m, vec3(.05), float(.1)); }
+  if (name === 'porch_lamp') { const m = S({ roughness: .4 }); m.userData.glow = vec3(1, .90, .72).mul(U.night.mul(2.6)); return finish(m, vec3(.55, .53, .48), skyVis(N, float(.4))); }
+  if (name === 'hall_lamp') { const m = S({ roughness: .4 }); m.userData.glow = vec3(1, .94, .82).mul(U.night.mul(1.2).add(1.8)); return finish(m, vec3(.5), float(.2)); }
+  if (/^decals/.test(name)) { const m = S({ transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), t = T(name); return finish(m, [t.rgb, t.a.mul(.85)], skyVis(N, float(.4))); }
+  if (name === 'veh_ao') { const m = vehicle(S({ transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })), e = uv().sub(.5).abs().mul(2).oneMinus(), a = smoothstep(0, .30, e.x.mul(4.5).min(1)).mul(smoothstep(0, .85, e.y)); return finish(m, [vec3(.006), a.mul(.72)], float(1)); }      // 車底接觸陰影
   if (/^win_/.test(name)) {
     const m = S({ roughness: .07, metalness: 0 }), id = hash(floor(wx.x.mul(.31)).add(floor(wx.y.mul(.29)).mul(57)).add(floor(wx.z.mul(.31)).mul(131)));
     if (name === 'win_lit') m.userData.glow = mix(vec3(1, .62, .28), vec3(.85, .95, 1), id.greaterThan(.6).select(1, 0)).mul(id.mul(.7).add(.25)).mul(U.night).mul(.22);
     return finish(m, mix(vec3(.018, .024, .026), vec3(.05, .055, .052), id), skyVis(N, float(.5)));
   }
-  if (/^(lamp|signal_)/.test(name)) { const c = { lamp: vec3(1, .86, .62), signal_red: vec3(1, .03, .01), signal_green: vec3(.03, 1, .45) }[name], m = S({ roughness: .4 }); m.userData.glow = c.mul(name === 'lamp' ? U.night.mul(2.6).add(.05) : U.night.oneMinus().mul(2.4).add(.8)); return finish(m, c.mul(.5), float(1)); }
+  if (name === 'lamp') { const c = vec3(1, .86, .62), m = S({ roughness: .4 }); m.userData.glow = c.mul(U.night.mul(2.6).add(.05)); return finish(m, c.mul(.5), float(1)); }
 
   const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'); let at = uv(), c = T(name).rgb, r = float(.8), ao = float(1);
   if (GROUND.test(name)) { const far = T(name, uv().mul(.31).add(.37)).rgb, k = T('grunge', wx.xz.mul(.045)).b; c = mix(c, far, smoothstep(.35, .7, k).mul(.55)); c = c.mul(mix(.80, 1.18, T('grunge', wx.xz.mul(.021).add(.3)).b)); if (name === 'asphalt') c = mix(vec3(dot(c, vec3(.333))), c, .4).mul(1.05).add(.004); }
@@ -89,15 +183,20 @@ function make(name) {
   }
   m.roughnessNode = r;
   if (name === 'led') { m.userData.glow = T(name).rgb.mul(U.led); m.roughnessNode = float(.35); }
+  if (name === 'bus_led') { vehicle(m); m.userData.glow = T(name).rgb.mul(mix(3.4, 1.1, U.night)); m.roughnessNode = float(.3); }
   if (/^flag/.test(name)) m.side = THREE.DoubleSide;
   if (bark) { m.positionNode = wind(); ao = ao.mul(attribute('color', 'vec4').x); }
   if (name === 'leaf_stem') { m.positionNode = wind(); c = vec3(.16, .22, .08); }
   return finish(m, c, ao.mul(skyVis(N, float(.5))));
 }
 export const material = name => mats[name] ??= make(name);
-export function initMaterials(index, pal, names) {
-  files = index; const d = new Uint16Array(64 * 2 * 4), h = THREE.DataUtils.toHalfFloat; pal.forEach((p, i) => { for (let k = 0; k < 3; k++) d[i * 4 + k] = h(p[k]); d[i * 4 + 3] = h(1); d[(64 + i) * 4] = h(p[3]); d[(64 + i) * 4 + 1] = h(p[4]); d[(64 + i) * 4 + 3] = h(1); });
-  palette = new THREE.DataTexture(d, 64, 2, THREE.RGBAFormat, THREE.HalfFloatType); palette.minFilter = palette.magFilter = THREE.NearestFilter; palette.needsUpdate = true; const id = names.map((n, i) => /^(paint|court)_/.test(n) ? i : -1).filter(i => i >= 0); paint = [id[0], id.at(-1) + 1];
+const NPAL = 128;                                                    // 靜態物件的色票寬度，同 lib_mesh.py 的 NPAL；車輛為 64
+function paletteTexture(pal, names, W) {                                 // 四列：顏色、粗糙與金屬度、(空)、表面細節
+  const d = new Uint16Array(W * 4 * 4), h = THREE.DataUtils.toHalfFloat; pal.forEach((p, i) => { for (let k = 0; k < 3; k++) d[i * 4 + k] = h(p[k]); d[i * 4 + 3] = h(1); d[(W + i) * 4] = h(p[3]); d[(W + i) * 4 + 1] = h(p[4]); d[(W + i) * 4 + 3] = h(1); surfaceOf(names[i]).forEach((v, k) => { d[(W * 3 + i) * 4 + k] = h(v); }); });
+  const t = new THREE.DataTexture(d, W, 4, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+}
+export function initMaterials(index, pal, names, veh) {
+  files = index; palette = paletteTexture(pal, names, NPAL); vehPalette = paletteTexture(veh.palette, veh.paletteNames, 64); vehLamps = veh.paletteNames.filter(n => /^(lamp_|lens)/.test(n)); vehIndex = Object.fromEntries(veh.paletteNames.map((n, i) => [n, i])); const id = names.map((n, i) => /^(paint|court)_/.test(n) ? i : -1).filter(i => i >= 0); paint = [id[0], id.at(-1) + 1, names.findIndex(n => n.startsWith('court_'))];
 }
 // 陰影專用材質：不透明物共用一個，葉片只做鏤空
 const shadowMats = {}; export function shadowMaterial(name) {

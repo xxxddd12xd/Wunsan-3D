@@ -149,8 +149,15 @@ for i, t in enumerate('高壓危險'): c.text(76, 44 + i * 60, t, 46, (176, 44, 
 for i, t in enumerate('請勿靠近'): c.text(30, 60 + i * 56, t, 36, (176, 44, 34))
 c.rect(4, 290, 105, 375, (196, 60, 40)); c.poly([(54, 298), (30, 338), (50, 338), (42, 368), (80, 326), (58, 326), (72, 298)], (240, 214, 90))
 B.add('hv', c)
-c = Cell(900, 120, (52, 46, 42)); c.text(330, 60, '長庚醫院停車場', 92, (244, 104, 40)); c.text(790, 60, '入口 P', 60, (90, 180, 236)); B.add('garage_name', c)
-c = Cell(700, 110, (64, 70, 66)); c.text(180, 56, '停車場出口', 52, (240, 240, 236)); c.dot(360, 56, 24, (214, 50, 40)); c.rect(400, 8, 692, 102, (70, 130, 90)); c.text(546, 56, '← 兒童醫院 →', 38, (246, 248, 244)); B.add('garage_dir', c)
+# 長庚停車場入口的門架燈箱（見「長庚停車場」）
+c = Cell(440, 80, (52, 46, 44)); c.text(222, 32, '出口 禁止進入', 40, (240, 240, 236)); c.text(130, 66, 'EXIT', 14, (214, 214, 208), ARIAL); c.text(270, 66, 'NO ENTRY', 14, (214, 214, 208), ARIAL)
+for x in (36, 404): c.dot(x, 40, 22, (206, 40, 34)); c.rect(x - 15, 35, x + 15, 45, (244, 244, 240))
+B.add('gar_exit', c)
+c = Cell(440, 80, (122, 150, 62)); c.text(220, 32, '停車場入口', 42, (246, 248, 240)); c.text(220, 66, 'PARKING ENTRANCE', 14, (240, 244, 230), ARIAL)
+for x in (40, 400): c.rect(x - 24, 14, x + 24, 66, (38, 62, 140), 4); c.poly([(x, 20), (x - 15, 38), (x - 5, 38), (x - 5, 60), (x + 5, 60), (x + 5, 38), (x + 15, 38)], (246, 246, 246))
+B.add('gar_in', c)
+c = Cell(460, 76, (66, 56, 46)); c.text(62, 40, 'P', 56, (240, 240, 236), ARIAL); c.text(270, 32, '機車停車場', 42, (240, 240, 236)); c.text(270, 65, 'PARKING LOT', 14, (214, 214, 208), ARIAL); B.add('gar_moto', c)
+c = Cell(200, 54, (244, 244, 240)); c.text(66, 28, '限高', 44, (30, 30, 34)); c.dot(160, 27, 22, (244, 244, 240), (206, 40, 34), 6); [c.rect(152 + i * 6, 21 + i % 2 * 2, 155 + i * 6, 34, (96, 96, 98)) for i in range(3)]; B.add('gar_limit', c)      # 照片上的限高數字看不清，只畫筆畫
 c = Cell(160, 480, (246, 244, 240)); c.dot(80, 110, 52, None, (214, 60, 80), 12); c.dot(80, 110, 18, (240, 170, 60))
 for i, t in enumerate('文山高中'): c.text(80, 214 + i * 62, t, 50, (200, 60, 80))
 B.add('flag_logo', c)
@@ -194,6 +201,14 @@ stone = np.clip((d2 - d1) * 3.2, 0, 1); T, H = tone.ravel()[who], hue.ravel()[wh
 col = np.array([172, 160, 142.]) * (1 + .15 * T)[..., None] + H[..., None] * np.array([9, 1, -9]); col = np.array([122, 115, 104.]) * (1 - stone[..., None]) + col * stone[..., None]; col *= (1 - dirt * (.6 + .4 * cloud(90)))[..., None]
 Image.fromarray(np.clip(col, 0, 255).astype('uint8')).save(f'{OUT}/aggregate.jpg', quality=90); h = np.sqrt(stone) * (1 + .15 * T) * 2.2
 v = np.dstack([-(np.roll(h, -1, 1) - np.roll(h, 1, 1)), np.roll(h, -1, 0) - np.roll(h, 1, 0), np.full((n, n), 2.)]); v /= np.linalg.norm(v, axis=2, keepdims=True); Image.fromarray((v * 127.5 + 127.5).astype('uint8')).save(f'{OUT}/aggregate_n.jpg', quality=90)
+
+def recolor(src, dst, col, k, floor, maps):
+    """以原圖亮度調變新底色，法線與粗糙度沿用"""
+    a = np.asarray(Image.open(f'{OUT}/{src}.jpg').convert('RGB'), float) / 255; l = a @ [.3, .59, .11]; m = np.clip(1 + (l / np.median(l) - 1) * k, floor, 1.45)[..., None]
+    Image.fromarray((np.clip(np.array(col) / 255 * m, 0, 1) * 255).astype('uint8')).save(f'{OUT}/{dst}.jpg', quality=90)
+    for s in maps: Image.open(f'{OUT}/{src}{s}.jpg').save(f'{OUT}/{dst}{s}.jpg', quality=92)
+recolor('aggregate', 'wash_grey', (132, 132, 127), .55, .5, ('_n',))            # 長庚的灰色洗石子：擋土牆、裙樓、護欄柱（「排水溝-兒童大樓-舊照」）
+recolor('tile_pink', 'tile_sand', (190, 174, 154), .45, .6, ('_n', '_arm'))      # 長庚停車場的米灰小磚（「長庚停車場」）
 
 # ============ 小物與車輛的表面細節：R 顆粒、G 刮痕、B 縱向纖維；wear_n 為顆粒法線 ============
 def band(lo, hi, ax=1, ay=1):

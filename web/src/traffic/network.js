@@ -10,7 +10,7 @@ export const LANES = {
   // 橘12：大埤路東行 → 右轉 → 長庚兩棟大樓之間南下 → 左轉公園路 → 靠站 → 東行離開
   dapi_e: { pts: [[235, -173], [20, -173]], limit: 42 * KMH, line: { at: ['dapi', 'EW'], x: 18.8 } },
   dapi_right: { pts: [[20, -173], [2.3, -173, 12], [2.3, -157]], limit: 25 * KMH, blink: 'R' },
-  street_s: { pts: [[2.3, -157], [2.3, -36]], limit: 36 * KMH, line: { at: ['gate', 'S'], y: -34.8 } },
+  street_s: { pts: [[2.3, -157], [2.3, -36]], limit: 36 * KMH, line: { at: ['gate', 'S'], y: -42.55 } },
   gate_left: { pts: [[2.3, -36], [2.3, -12.5, 15], [-14, -12.5]], limit: 25 * KMH, blink: 'L' },
   bus_bay: { pts: [[-14, -12.5], [-27, -12.5]], limit: 20 * KMH, blink: 'R', stop: { name: '文山高中', x: -25.85, dwell: 11 } },
   bay_merge: { pts: [[-27, -12.5], [-32, -12.5, 30], [-47, -16.6, 30], [-52, -16.6]], limit: 30 * KMH, blink: 'L', yield: [[-50, 14], [-18.4, -14.9]] },

@@ -6,9 +6,9 @@ import lib_terrain as Tn
 HERE = os.path.dirname(os.path.abspath(__file__)); TEX = HERE + '/textures/'
 R = random.uniform
 class S: Q = 0                                   # 目前輸出的 LOD：0 近、1 中、2 遠
-NPAL = 128                                        # 色票張數上限；網頁端 materials.js 依同一寬度取色（車輛的 veh 色票另為 64）
+NPAL = 256                                        # 色票張數上限；網頁端 materials.js 依同一寬度取色（車輛的 veh 色票另為 64）
 MATS = {}; SCALE = {}; FLAT = {}; PAL = []          # FLAT：純色材質 -> 調色盤索引，全部併入單一材質 'flat' 以減少 draw call
-SOLO = ('leaf_stem', 'win_dark', 'win_lit')
+SOLO = ('leaf_stem', 'win_dark', 'win_lit', 'cloth_green')
 def img(f, data=False):
     i = bpy.data.images.load(TEX + f, check_existing=True)
     if data: i.colorspace_settings.name = 'Non-Color'
@@ -90,6 +90,20 @@ class Mesh:
             for k in range(seg):
                 q=(k+1)%seg; s.face(m,[rings[i][k],rings[i][q],rings[i+1][q],rings[i+1][k]],[(k/seg*c,Ls[i]),((k+1)/seg*c,Ls[i]),((k+1)/seg*c,Ls[i+1]),(k/seg*c,Ls[i+1])],not flat,col=cc)
         if cap: s.face(m,rings[-1]); s.face(m,rings[0][::-1])
+    def hazard(s,a,b,r,seg=14,pitch=None,ms=('yellow','black')):
+        """黃黑警示帶：反光膠帶斜著纏繞，兩色各佔半圈的螺旋，正面看由左下往右上斜升（見「往東-Ubike租借站」「停車場-側門」）。a、b 為桿子軸線的下、上端；pitch 為轉一圈上升的高度，預設約桿徑的 2.2 倍"""
+        a,b=V(a),V(b); L=(b-a).length; t=(b-a)/L; u=t.orthogonal().normalized(); w=t.cross(u); P=pitch or 4.4*r; n=max(5,(round(seg*1.75),seg,seg//2)[S.Q]); O=lambda k,z:a+t*z+(u*cos(2*pi*k/n)+w*sin(2*pi*k/n))*r
+        def clip(Q,c,k):                                                       # 留下 k*(z-c)>=0 的部分
+            o=[]
+            for i,q in enumerate(Q):
+                p=Q[i-1]; x,y=k*(p[1]-c),k*(q[1]-c)
+                if (x>1e-7)!=(y>1e-7): f=x/(x-y); o.append((p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f))
+                if y>1e-7: o.append(q)
+            return o
+        for k in range(n):
+            for j in range(-3,int(2*L/P)+2):
+                z=lambda k,j:P*(k/n+j/2); Q=clip(clip([(k,z(k,j)),(k+1,z(k+1,j)),(k+1,z(k+1,j+1)),(k,z(k,j+1))],0,1),L,-1)
+                if len(Q)>2: s.face(ms[j%2],[O(*q) for q in Q],smooth=True)
     def cyl(s,m,x,y,z0,z1,r,r1=None,seg=16): s.tube(m,[(x,y,z0),(x,y,z1)],r,seg,r1)
     def quad(s,m,a,b,c,d,uv=((0,0),(1,0),(1,1),(0,1))): s.face(m,[a,b,c,d],list(uv))
     def edge(s,a,b,z=0):
@@ -156,16 +170,21 @@ def lods(name,fn,coll='Scene',bev=.006,seg=1,levels=3,origin=None,lift=0,cut=Non
     for q in range(levels):
         S.Q=q; random.seed(zlib.crc32(name.encode())); M=Mesh(f'{name}__L{q}',coll if q==0 else f'LOD{q}',lift,cut); fn(M); M.X=Matrix(); M.done(origin,bev,seg)
     S.Q=0
-PROTO={}; INST={}
+PROTO={}; INST={}; CLEAR=[]                                                    # CLEAR：(名稱, x, y) -> True 表示該處不放東西（建築、水溝範圍）
 def proto(name,fn,bev=.004,seg=1,levels=3):
     for q in range(levels):
         S.Q=q; random.seed(zlib.crc32(name.encode())); M=Mesh(f'I_{name}__L{q}','Proto'); fn(M); M.X=Matrix(); PROTO[f'{name}__L{q}']=M.done(None,bev,seg)
     S.Q=0; INST.setdefault(name,[])
-TILT=('Litter','Grass','Manhole','Cone','Scooter','Block')                     # 貼地的小物順著坡面傾斜：實例多記兩個數字 (東西、南北坡度)
+TILT=('Litter','Grass','Manhole','Gutter','Cone','Scooter','Block')                     # 貼地的小物順著坡面傾斜：實例多記兩個數字 (東西、南北坡度)
 def put(name,x,y,z,rz=0,s=1,lift=None):
     """z 是離地高度；lift 指定抬升量，用於掛在建築或桿子上的東西"""
+    if any(f(name,x,y) for f in CLEAR): return
     s=s if hasattr(s,'__len__') else (s,)*3; g=Tn.grad(x,y) if lift is None and name.startswith(TILT) else (0,0)
-    INST[name].append([round(c,3) for c in (x,y,z+(Tn.H(x,y) if lift is None else lift),rz%(2*pi),*s)]+([round(c,3) for c in g] if .012<math.hypot(*g)<.5 else []))
+    INST[name].append([round(c,5) for c in (x,y,z+(Tn.H(x,y) if lift is None else lift),rz%(2*pi),*s)]+([round(c,3) for c in g] if .012<math.hypot(*g)<.5 else []))
+FAN=(-.0885,.372)                                                              # 室外機扇葉轉軸：以機身寬度方向、高度計（掃描模型的座標）
+def aircon(x,y,z,rz=0,s=1,lift=None):
+    """室外機＋扇葉。扇葉是獨立物件，網頁端才能轉動"""
+    lift=Tn.H(x,y) if lift is None else lift; put('Aircon',x,y,z,rz,s,lift); put('AirconFan',x+FAN[0]*s*cos(rz),y+FAN[0]*s*sin(rz),z+FAN[1]*s,rz,s,lift)
 def rect(x0,x1,y0,y1,c=0):
     if not c: return [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
     return [(x0+c,y0),(x1-c,y0),(x1,y0+c),(x1,y1-c),(x1-c,y1),(x0+c,y1),(x0,y1-c),(x0,y0+c)]

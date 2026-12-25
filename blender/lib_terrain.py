@@ -19,6 +19,12 @@ def smooth(P, x):
     for (a, p), (b, q) in zip(P, P[1:]):
         if x <= b: return mix(p, q, sstep(a, b, x))
     return P[-1][1]
+def curve(P, x):
+    """通過各節點的單調三次曲線：坡度連續，不會像 smooth 在每個節點變平"""
+    if x <= P[0][0]: return P[0][1]
+    if x >= P[-1][0]: return P[-1][1]
+    k = bisect_right([p[0] for p in P], x) - 1; s = lambda i: (P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]); g = lambda i: 0 if i in (0, len(P) - 1) or s(i - 1) * s(i) <= 0 else 2 * s(i - 1) * s(i) / (s(i - 1) + s(i))
+    (a, p), (b, q) = P[k], P[k + 1]; h = b - a; t = (x - a) / h; return p * (1 + 2 * t) * (1 - t) ** 2 + h * g(k) * t * (1 - t) ** 2 + q * t * t * (3 - 2 * t) + h * g(k + 1) * t * t * (t - 1)
 
 # ============ 實測資料：模型座標 -> 真實位置 ============
 def dtm(x, y):
@@ -57,9 +63,30 @@ DRIVE = [(3, GATE), (10, 1.45), (20, 2.30), (30, 3.20), (40, 4.20), (48, 4.85), 
 LANE = [(5, -.18), (12.5, -.50), (25, -.95), (40, -1.20), (60, -1.30), (80, -1.20)]                              # 停車場岔路，比公園路低約 1 m（見「停車場岔路-向東」）
 WALL_Y, BANK_Y = (-3.25, -3.0), (-31.3, -31.1); BED = -4.0; CANAL = (168, 182)     # 擋土牆、岔路矮牆的厚度範圍：高差藏在牆體裡
 GULLY = [(184, -3), (188, 1), (202, 13), (196, 36), (177, 52), (142, 90), (131, 139), (126, 200)]                # 大排南段（由 OSM「二山圳」換算）
+DRAIN, DRAIN_D, GARDEN = (20.8, 167.2), 2.3, -.10                                   # 岔路北側的排水溝：東西端、溝深（推估）、溝北側綠地的高度
 GATE_E = -78.3; WALL_E, LANE_W = (-10.2, -10.0), (-74.7, -74.4)                    # 後門以東沒有人行道，木柵矮牆緊貼路邊；後門坡道與校園之間的磚牆（見「往東-中段-學校後門」）
+ROW_Z = [(53.5, 5.6), (58, 7.8), (78, 7.8), (86, 7.1), (110, 6.7)]; ROW_N = [(53.5, 51.5), (58, 51), (70, 51), (74, 53), (80, 55.5), (88, 59)]    # 前排校舍：東段低、中段平台高 2.2 m（「國中部大樓」階梯；DTM 在 x=66～90 也有 +7～7.5 的土丘），與整平範圍的北緣
 RAMP = [(-10, 1.0), (-4, 1.25), (10, 3.0), (25, 4.9), (42, 6.3), (60, 7.0), (100, 7.3)]                          # 後門坡道：DTM +2.1 (y=-10)、+6.9 (25)、+7.4 (50)；坡頂比鏡頭高約 3 m
 def zW(x): return lin([(-262, .75), (GATE_E, 1.5), (-57.4, 1.5), (-56.6, 1.0), (-47, 1.0), (-29, .8), (0, .8)], x) if x < 0 else lin([(-29, .8), (23.6, 0), (28, .85), (44, .85), (52, 2.0), (136, 2.0), (164, 0)], x)       # 牆後地面比公園路高多少
+# 圖書資訊大樓前到高年級大樓的柏油路。DTM 沿路為 +5.0 (y=100)、+5.7 (124)、+5.1 (146)、+4.0 (170 往西)，坡頂與下坡的位置和照片一致，但 20 m 網格把路與跑道間的牆抹平了；
+# 牆兩側的高差由照片中牆高、行人與車輛的比例補上：坡頂高出球場約 0.9 m（「排球場」），過缺口後低於跑道約 1～2 m（「操場旁柏油路」），跨照片誤差約 0.3 m
+SLOPE = [(100, 5.10), (104, 5.12), (108, 5.24), (112, 5.52), (116, 5.80), (120, 5.96), (124, 6.00), (130, 5.92), (138, 5.66), (146, 5.30), (155, 4.86), (161.5, 4.42), (170, 3.92), (185, 3.45), (200, 3.02), (216, 2.60), (234, 2.30)]
+YWALL = [(107, 5.45), (118.5, 5.45), (122.6, 6.9), (127.6, 10.2), (131, 11.4), (144, 11.5), (155, 11.5)]      # 米黃矮牆中線 (y, x)：先貼著球場往南，再隨跑道彎道斜向西南
+GAP, GWALL = (155.0, 161.5), (9.75, 10.70); FORE, TOWER = (31.5, 169.5, 12.0, 3.95), (37.0, 175.0, 9.4)                                  # 往跑道的缺口、灰色擋土牆的厚度；圓塔樓前廣場的圓心、半徑、高度，圓塔樓的圓心、半徑
+TRACK = (-25.2, 204.8, 35.6)                                                                                   # 跑道南端圓弧：圓心、欄杆半徑
+def road_z(y): return curve(SLOPE, y)
+def ywall_x(y): return curve(YWALL, y)
+def _verge(y):
+    """球場、跑道的平地到路面之間，高差發生的 x 範圍"""
+    if y <= 118.5: return 5.34, 5.56
+    if y < GAP[0]: r = ywall_x(y) - .03; return r - lin([(118.5, .22), (121, .9), (127, 1.8)], y), r
+    if y < GAP[1] - .01: return 9.3, 13.2
+    if y <= 214: return 10.0, 10.5
+    k = sstep(214, 222, y); a = mix(10.0, TRACK[0] + math.sqrt(max(0, TRACK[2] ** 2 - (y - TRACK[1]) ** 2)) + .4, k); return a, a + mix(.5, 6, k)
+def _slope(x, y, h):
+    """把柏油路、廣場疊到校園側的地面 h 上"""
+    if y <= 100 or not 3 < x < 52: return h
+    h = mix(h, road_z(y), (1 - sstep(17, 24, x)) * (1 - sstep(222, 240, y))); h = mix(h, FORE[3], 1 - sstep(.5, 7, min(math.hypot(x - FORE[0], y - FORE[1]) - FORE[2], math.hypot(x - TOWER[0], y - TOWER[1]) - TOWER[2]))); a, b = _verge(y); return mix(PLAZA, h, min(1, max(0, (x - a) / (b - a)))) if y < 236 else h
 
 # ============ 設計高度 ============
 def _box(x, y, x0, x1, y0, y1, m): return 1 - sstep(0, m, math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1)))
@@ -72,7 +99,8 @@ def _south(x, y):
     """校園側（牆後）"""
     h = survey(x, y)
     for r, z in PADS_S: h = mix(h, z, _box(x, y, *r))
-    h = mix(h, PLAZA, _box(x, y, -62, 10, 68, 241, 9)); h = mix(h, smooth(DRIVE, y), _box(x, y, *((-5.5, 5.5) if y < 24 else (mix(-5.5, -9.5, sstep(24, 30, y)), mix(5.5, 15.5, sstep(24, 30, y)))), -9, 68, 8))
+    h = mix(h, lin(ROW_Z, x), _box(x, y, 21, 111, lin(ROW_N, x), 72.4, 6.5))
+    h = mix(h, PLAZA, _box(x, y, -62, 10, 68, 241, 9)); h = mix(h, smooth(DRIVE, y), _box(x, y, *((-5.5, 5.5) if y < 24 else (mix(-5.5, -9.5, sstep(24, 30, y)), mix(5.5, 15.5, sstep(24, 30, y)))), -9, 68, 8)); h = _slope(x, y, h)
     if x < 166 and not -17 < x < 14: b = zP(x) + (zW(x) if x > 28 or x < 0 else .85); d = y - WALL_Y[1]; h = min(h, b + .5 * max(0, d)); h = max(h, mix(b, h, sstep(3, 14, d)))
     if x < LANE_W[1]: h = mix(_hill(x, y), h, max(0, (x - LANE_W[0]) / (LANE_W[1] - LANE_W[0])))
     return mix(h, GATE, _box(x, y, -19, 14.3, -4, 4.2, 4))
@@ -86,19 +114,27 @@ def _front(x, y):
 def _north(x, y):
     h = survey(x, y)
     for r, z in PADS_N: h = mix(h, z, _box(x, y, *r))
-    h = mix(h, -.6, _box(x, y, 156, 194, -160, -30, 10)); h = mix(h, zN(y), 1 - sstep(9.7, 20, abs(x + .2))); h = mix(h, zZ(y), _box(x, y, 243, 261, -400, 400, 10)); h = mix(h, zD(x), _box(x, y, -400, 400, -189.6, -164.4, 14))
+    h = mix(h, -.6, _box(x, y, 156, 194, -160, -30, 10)); h = mix(h, zN(y), 1 - sstep(9.7, 20, abs(x + .2))); h = mix(h, zZ(y), _box(x, y, 243, 262.6, -400, 400, 10)); h = mix(h, zD(x), _box(x, y, -400, 400, -189.6, -164.4, 14))
     wide = 1 - sstep(9, 12.5, x); edge = 1 - min(1, max(0, (y - mix(BANK_Y[0], -36, wide)) / (mix(BANK_Y[1], -28, wide) - mix(BANK_Y[0], -36, wide))))
-    p = zP(x); near = mix(p, h, sstep(0, 1, (-y - 27.2) / (3.8 if -9.4 < x < 9 else 14)))
+    p = mix(zP(x), zZ(y), _box(x, y, 243, 262.6, -400, 400, 10)); near = mix(p, h, sstep(0, 1, (-y - 27.2) / (3.8 if -9.4 < x < 9 else 14)))
     if x < 5.1 or x > 95: return near
     k = sstep(5, 9, x) * (1 - sstep(79, 94, x)); low = mix(lin(LANE, x), h, sstep(40.8, 47, -y)); high = mix(p, near, sstep(62, 95, x)); return mix(near, mix(high, low, edge), k)
+def _drain(x, y):
+    """排水溝剖面：路面 → 溝底 → 平台 → 綠地，高差都藏在 lib_hospital.drain() 的牆體裡"""
+    z = _north(x, -36.9)
+    if y > -37.64: return z
+    if y >= -41.51: return z - DRAIN_D
+    return z - .2 if y >= -42.91 else mix(_north(x, y), GARDEN, _box(x, y, 24, 158, -62, -43, 6))
 def design(x, y):
     if CANAL[0] <= x <= CANAL[1] and -162 <= y <= -28.2: return BED
+    if DRAIN[0] - .01 <= x <= DRAIN[1] + .01 and -42.91 <= y <= -36.9: return _drain(x, y)
+    if 14 <= x <= 167.7 and -75 < y < -42.91: return mix(_north(x, y), GARDEN, _box(x, y, 24, 158, -62, -43, 6))
     if y <= -27: return _north(x, y)
     if x <= -300: return survey(x, y)
     if x < GATE_E: f = zP(x); h = f if y <= WALL_E[0] else mix(f, _hill(x, y), min(1, (y - WALL_E[0]) / (WALL_E[1] - WALL_E[0]))); return mix(h, survey(x, y), sstep(262, 290, -x))
     f, s = _front(x, y), None
     if y > -4: s = _south(x, y)
-    if y <= WALL_Y[0]: return mix(f, zZ(y), _box(x, y, 245, 259, -400, 400, 3))
+    if y <= WALL_Y[0]: return mix(f, zZ(y), _box(x, y, 243, 262.6, -400, 400, 10))
     if x <= -28 or 23.6 <= x < 164: t = min(1, (y - WALL_Y[0]) / (WALL_Y[1] - WALL_Y[0]))
     elif x < -19: t = mix(sstep(-3, 3, y), sstep(-1.6, 0, y), sstep(-22, -19, x))
     elif x < 14.3: t = sstep(-1.6, 0, y)
@@ -106,22 +142,22 @@ def design(x, y):
     else: t = min(1, (y - WALL_Y[0]) / (WALL_Y[1] - WALL_Y[0])) if 176 <= x <= 192 else sstep(-3.2, 7, y)
     h = mix(f, s, t)
     if x > 110 and y > -3.1: h = min(h, BED + .5 + .62 * max(0, _seg(x, y, GULLY) - 3.2)) if y > -2.9 or 176 <= x <= 192 else h
-    return mix(h, zZ(y), _box(x, y, 243, 261, -400, 400, 12))
+    return mix(h, zZ(y), _box(x, y, 243, 262.6, -400, 400, 12))
 PADS_N = PADS_S = ()
 def level(x0, x1, y0, y1, q=.5):
     """基地範圍內實測高程的分位數"""
     return float(np.quantile([survey(mix(x0, x1, i / 6), mix(y0, y1, j / 6)) for i in range(7) for j in range(7)], q))
 _r = lambda n, *r, m=5: ((*r, m), level(*r))
-SITE = {'main': (-47, -14.5, 10, 22), 'gym': (-68, -12.5, 27, 58), 'west': (19, 112, 29, 41), 'back_w': (18, 110, 60, 72), 'back_s': (22, 45, 76, 118), 'garage': (21, 66, -108, -46.5), 'white': (-104, -20, -150, -84), 'ward': (56, 140, -146, -60)}
+SITE = {'main': (-47, -23.8, 5.8, 14.8), 'gym': (-71.5, -16, 27, 58), 'west': (19, 112, 29, 41), 'back_s': (22, 45, 76, 118), 'garage': (21, 66, -106, -48.5), 'white': (-112, -30, -138, -74), 'ward': (56, 140, -146, -60)}
 LEVEL = {k: level(*r) for k, r in SITE.items()}
-PADS_S = [((r[0] - 1, r[1] + 1, r[2] - 1, r[3] + 1, 6), LEVEL[k]) for k, r in SITE.items() if r[2] > 0]; PADS_N = [((*SITE[k], 7), LEVEL[k]) for k in ('garage', 'white')]
+PADS_S = [((r[0] - 1, r[1] + 1, r[2] - (k != 'main'), r[3] + 1, 2.5 if k == 'main' else 6), LEVEL[k]) for k, r in SITE.items() if r[2] > 0]; PADS_N = [((*SITE[k], 7), LEVEL[k]) for k in ('garage', 'white')]
 
 # ============ 三角網 ============
 def _axis(*S):
     """[(起, 迄, 間距)…] 加上必要的精確分界線；分界線旁太近的格線略去"""
     *S, must = S; L = [a + (b - a) * i / max(1, round((b - a) / d)) for a, b, d in S for i in range(max(1, round((b - a) / d)))] + [S[-1][1]]; return sorted([v for v in L if all(abs(v - m) > .45 for m in must)] + list(must))
-XS = _axis((-620, -300, 40), (-300, -132, 8), (-132, -24, 4), (-24, 24, 2), (24, 132, 4), (132, 264, 4), (264, 300, 9), [-620, -300, -286, -78.4, -78.2, *LANE_W, -57.4, -56.6, -28.2, -28, 12.4, 12.6, 23.4, 23.6, 167.6, 168, 182, 182.4, 300])
-YS = _axis((-400, -190, 15), (-190, -50, 5), (-50, 0, 1.6), (0, 64, 2), (64, 130, 5.5), (130, 226, 6), (226, 400, 14.5), [-400, -185, -169, -162.4, -162, -40.6, -37.2, *BANK_Y, -31.6, -29.6, -28.2, -27.8, -27, -10.4, *WALL_E, -3.6, *WALL_Y, 6, 400])
+XS = _axis((-620, -300, 40), (-300, -132, 8), (-132, -24, 4), (-24, 4, 2), (4, 16, 1), (16, 24, 2), (24, 132, 4), (132, 264, 4), (264, 300, 9), [-620, -300, -286, -78.4, -78.2, *LANE_W, -57.4, -56.6, -28.2, -28, 5.34, 5.56, 10.0, 10.5, 12.4, 12.6, 23.4, 23.6, 53.5, 58, 78, 167.6, 168, 182, 182.4, 300, 20.4, 20.8, 167.2])
+YS = _axis((-400, -190, 15), (-190, -50, 5), (-50, 0, 1.6), (0, 64, 2), (64, 104, 5), (104, 132, 1.4), (132, 168, 2.4), (168, 226, 5), (226, 400, 14.5), [-400, -185, -169, -162.4, -162, -43.1, -42.9, -41.7, -41.5, -37.65, -37.4, -36.9, *BANK_Y, -31.6, -29.6, -28.2, -27.8, -27, -10.4, *WALL_E, -3.6, *WALL_Y, 6, *GAP, 400])
 ZS = np.round([[design(x, y) for x in XS] for y in YS], 3)
 def H(x, y):
     x, y = min(XS[-1], max(XS[0], x)), min(YS[-1], max(YS[0], y)); i, j = min(len(XS) - 2, bisect_right(XS, x) - 1), min(len(YS) - 2, bisect_right(YS, y) - 1); u, v = (x - XS[i]) / (XS[i + 1] - XS[i]), (y - YS[j]) / (YS[j + 1] - YS[j]); a, b, c, d = ZS[j, i], ZS[j, i + 1], ZS[j + 1, i], ZS[j + 1, i + 1]

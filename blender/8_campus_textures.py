@@ -1,7 +1,7 @@
 """校園內部的貼圖：紅陶瓦、白色小磚、球網、草皮枯斑，以及活動中心的布條與告示。用法: python 8_campus_textures.py
 要先跑過 1_make_textures.py（紅陶瓦與白磚由琉璃瓦、粉紅磚換色而來，法線與粗糙度沿用）
 輸出 textures/roof_clay、tile_white、sign_c、net、decals_field 與 campus_signs.json"""
-import json, os, random, shutil
+import json, math, os, random, shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'textures'); FD = 'C:/Windows/Fonts/'; HEI, KAI = FD + 'msjhbd.ttc', FD + 'kaiu.ttf'
@@ -16,12 +16,21 @@ def recolor(src, dst, col, k, floor=0.):
 recolor('roof_green', 'roof_clay', (206, 96, 66), .62, .45)                      # 門廊與北側小樓的紅陶瓦（「文山學生活動中心」）
 recolor('tile_pink', 'tile_white', (206, 204, 198), .85, .4)                     # 花台外牆的白色小磚
 
-recolor('roof_green', 'roof_slate', (88, 112, 100), .62, .45)                    # 教學大樓的灰綠瓦（「操場空拍1」）
+recolor('roof_green', 'roof_slate', (92, 105, 97), .62, .45)                     # 教學大樓的灰綠瓦（「圖書資訊大樓2」）
 recolor('white_wall', 'wall_white', (212, 207, 200), .42, .55)                   # 教學大樓白牆
 recolor('white_wall', 'wall_cream', (206, 190, 160), .42, .55)                   # 其他校舍的奶油色外牆
 recolor('tile_teal', 'tile_gym', (116, 148, 146), .60, .45)                     # 活動中心外牆的青綠小磚（「花壇後方…」日照面）
 recolor('brick_red', 'brick_gym', (146, 82, 64), .75, .4)                       # 活動中心的紅磚
-recolor('tile_teal', 'tile_ochre', (214, 152, 84), .50, .5)                    # 教學大樓南側附屬樓的土黃磁磚（「操場空拍3」）
+recolor('tile_teal', 'tile_ochre', (206, 169, 116), .24, .6)                   # 圖書資訊大樓的土黃磁磚（「圖書資訊大樓」日照面）
+recolor('white_wall', 'wall_yellow', (222, 206, 146), .30, .55)                 # 前排校舍東端山牆與跑道旁矮牆的淺黃（「圖書資訊大樓2」右側）
+recolor('white_wall', 'wall_ash', (178, 178, 173), .40, .6)                      # 教學大樓的灰色樓板帶、圓柱、簷板（「圖書資訊大樓」）
+recolor('brick_red', 'brick_tan', (178, 118, 92), .45, .5)                      # 教學大樓窗間的淺紅磚（「圖書資訊大樓」）
+recolor('roof_green', 'roof_teal', (112, 148, 154), .62, .45)                    # 前排校舍樓板外緣的青綠短瓦（「國中部大樓」）
+recolor('white_wall', 'wall_blue', (90, 111, 124), .42, .55)                    # 前排校舍走廊的藍灰牆裙（「國中部大樓」）
+recolor('white_wall', 'wall_pink', (206, 170, 177), .42, .55)                   # 天橋的粉紅柱與欄杆（「國中部大樓」）
+recolor('tile_pink', 'tile_blush', (226, 210, 206), .32, .6)                    # 步道盡頭階梯的淡粉紅小磚（「國中部大樓」）
+recolor('bark_palm', 'bark_royal', (158, 158, 148), .30, .6)                    # 大王椰子灰白光滑的樹幹（「國中部大樓」右側）
+recolor('tile_pink', 'tile_tan', (196, 164, 142), .60, .5)                      # 田徑場西側大樓的淺褐磁磚（「操場空拍1」）
 recolor('concrete', 'wall_grey', (166, 165, 160), .55, .5)                       # 門廊端塊、鋪面的淺色混凝土
 recolor('grass', 'grass_field', (92, 112, 48), .95, .3)                          # 操場草皮，比路邊草地翠綠
 
@@ -77,4 +86,45 @@ c = Cell(110, 110, (196, 30, 34)); c.text(55, 38, '消防栓', 28, (246, 244, 24
 c = Cell(520, 300, (26, 30, 34)); c.rect(5, 5, 514, 294, None, 8, (150, 154, 158), 6)      # 計分板
 for i, (x, t_, v) in enumerate(((120, '主隊', '00'), (400, '客隊', '00'))): c.text(x, 52, t_, 38, (236, 236, 230)); c.rect(x - 80, 92, x + 80, 204, (8, 8, 10), 6); c.text(x, 148, v, 96, (230, 50, 30))
 c.rect(214, 120, 306, 176, (8, 8, 10), 5); c.text(260, 148, '00:00', 30, (240, 170, 30)); c.text(260, 250, '節　數　　犯　規', 26, (200, 200, 196)); add('score', c)
+c = Cell(380, 144, (232, 234, 232)); c.rect(3, 3, 376, 140, None, 4, (150, 154, 156), 3)      # 圖書資訊大樓牆腳的白色告示牌：照片看不清字，只畫字塊
+for y, n in ((48, 6), (98, 8)): w = 300 / n; [c.rect(40 + i * w + 4, y - 13, 40 + (i + 1) * w - 6, y + 13, (92, 98, 106), 3) for i in range(n)]
+add('lib_plaque', c)
+c = Cell(660, 285, (150, 186, 200)); r2 = random.Random(6)                        # 入口南牆的風景壁畫（「圖書資訊大樓前」）：遠看是山林與水面，內容為示意
+for k, (y, col) in enumerate(((120, (112, 148, 150)), (150, (84, 126, 104)), (182, (58, 98, 62)))): p = [(0, 285)] + [(x, y + 26 * math.sin(x * (.011 + .004 * k) + k * 2) + r2.uniform(-7, 7)) for x in range(0, 681, 20)] + [(680, 285)]; c.poly(p, col)
+c.poly([(0, 236), (250, 214), (460, 226), (660, 208), (660, 285), (0, 285)], (96, 146, 156)); [c.rect(x, y, x + r2.uniform(30, 90), y + 3, (150, 188, 192), 1) for x, y in [(r2.uniform(0, 580), r2.uniform(232, 278)) for _ in range(26)]]
+for _ in range(150): x, y, q = r2.uniform(0, 660), r2.uniform(170, 226), r2.uniform(5, 13); c.dot(x, y, q, r2.choice(((44, 84, 48), (70, 112, 58), (96, 132, 66), (52, 92, 70))))
+add('lib_mural', c)
+c = Cell(560, 280, (222, 206, 150)); r2 = random.Random(9); PC = ((64, 92, 158), (96, 138, 190), (146, 104, 160), (196, 142, 176), (120, 164, 130), (230, 214, 160), (226, 212, 158), (228, 208, 150)); g = 40      # 拼圖彩繪矮牆
+G = [[r2.choice(PC) for _ in range(14)] for _ in range(7)]
+for j in range(7):
+    for i in range(14): c.rect(i * g, j * g, i * g + g, j * g + g, G[j][i])
+for j in range(7):
+    for i in range(14):
+        s = 1 if (i + j) % 2 else -1
+        if i < 13: c.dot(i * g + g + s * 7, j * g + g / 2, 8, G[j][i] if s > 0 else G[j][i + 1])
+        if j < 6: c.dot(i * g + g / 2, j * g + g - s * 7, 8, G[j + 1][i] if s > 0 else G[j][i])
+add('puzzle', c)
 sheet.save(f'{OUT}/sign_c.jpg', quality=93); json.dump(UV, open(f'{OUT}/campus_signs.json', 'w')); print('sign_c 使用高度', cur[1] + cur[2], list(UV))
+
+# ============ 龍柏葉：密生的鱗葉小枝，2x2 圖集（「國中部大樓」花台裡修剪過的龍柏） ============
+def juniper(n=1024, ss=2):
+    r = random.Random(41); N = n // 2 * ss; A = Image.new('RGBA', (N * 2, N * 2), (74, 96, 52, 0))
+    for c in range(4):
+        im = Image.new('RGBA', (N, N), (74, 96, 52, 0)); d = ImageDraw.Draw(im); tips = []
+        def twig(x, y, a, l, w, dep):
+            m = 7
+            for i in range(m):
+                x1, y1 = x + math.sin(a) * l / m, y - math.cos(a) * l / m; a += r.uniform(-.10, .10); d.line([(x, y), (x1, y1)], fill=(88, 84, 50, 255), width=max(2, int(w * (1 - i / m * .5)))); x, y = x1, y1
+                if dep < 3:
+                    for s in (-1, 1): twig(x, y, a + s * r.uniform(.35, .75), l * r.uniform(.36, .52) * (1.1 - i / m * .55), w * .55, dep + 1)
+                else: tips.append((x, y, a))
+        twig(N * .5, N * .99, r.uniform(-.06, .06), N * .60, 9 * ss, 1); r.shuffle(tips)
+        for lay in range(3):
+            g = (.60, .86, 1.14)[lay]
+            for x, y, a in tips[lay::3]:
+                k = g * r.uniform(.84, 1.16); q = r.random(); col = (84, 104, 56) if q < .55 else (70, 92, 52) if q < .85 else (112, 124, 74)
+                for _ in range(3): b = a + r.uniform(-.55, .55); l = N * r.uniform(.012, .026); d.line([(x, y), (x + math.sin(b) * l, y - math.cos(b) * l)], fill=tuple(min(255, int(v * k)) for v in col) + (255,), width=int(3.2 * ss))
+        A.paste(im, (c % 2 * N, c // 2 * N))
+    B = np.asarray(A.resize((n, n), Image.LANCZOS), float).copy(); h = np.asarray(Image.fromarray((B[..., :3] @ [.3, .59, .11] * (B[..., 3] / 255)).astype('uint8')).filter(ImageFilter.GaussianBlur(1.2)), float) / 255
+    gx, gy = np.gradient(h, axis=1) * 5, np.gradient(h, axis=0) * 5; v = np.dstack([-gx, gy, np.ones_like(h)]); v /= np.linalg.norm(v, axis=2, keepdims=True); Image.fromarray(np.clip(B, 0, 255).astype('uint8'), 'RGBA').save(f'{OUT}/leaf_juniper.png'); Image.fromarray(((v * .5 + .5) * 255).astype('uint8')).save(f'{OUT}/leaf_juniper_n.jpg', quality=92); print('leaf_juniper 覆蓋率', round(float((B[..., 3] > 128).mean()), 2))
+juniper()

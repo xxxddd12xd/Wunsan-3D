@@ -1,13 +1,16 @@
 // 材質：PBR 掃描貼圖 (KTX2)、天空可見度體積 AO、世界座標髒汙、葉片透光與風、LOD 抖動淡入淡出
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, attribute, mat4, uniform, uniformArray, texture, texture3D, uv, positionWorld, positionLocal, normalWorld, normalViewGeometry, normalMap, screenCoordinate, interleavedGradientNoise, float, int, vec2, vec3, vec4, mix, smoothstep, sin, abs, min, cross, sign, cameraViewMatrix, cameraPosition, fract, floor, max, dFdx, dFdy, dot, log2, select, varying, hash } from 'three/tsl';
+import { Fn, If, Loop, attribute, mat4, uniform, uniformArray, texture, texture3D, uv, positionWorld, positionLocal, normalWorld, normalViewGeometry, normalMap, screenCoordinate, interleavedGradientNoise, float, int, vec2, vec3, vec4, mix, smoothstep, sin, abs, min, cross, sign, cameraViewMatrix, cameraPosition, fract, floor, max, cos, dFdx, dFdy, dot, log2, select, varying, hash, faceDirection, renderGroup } from 'three/tsl';
 
 import { VOL } from './volume.js';
 import { H } from './terrain.js';
 import { insideHall, hallLight, porchLight, floorReflection, windowGlow } from './hall.js';
-export const U = { time: uniform(0), wind: uniform(1), night: uniform(0), debug: uniform(0), frame: uniform(0), vis: uniform(0), led: uniform(1) };
+import { insideClass, classLight, glassMaterial } from './classroom.js';
+/** 全場共用的 uniform。three 預設把 uniform 放在「每個物件一份」的群組，每幀會變的值就得逐物件重傳；放進 renderGroup 後每次繪製只傳一份 */
+export const shared = v => uniform(v).setGroup(renderGroup);
+export const U = { time: shared(0), dt: shared(0), wind: shared(1), night: shared(0), debug: shared(0), frame: shared(0), vis: shared(0), led: shared(1) };
 const px = (r, g, b, a = 255) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
-const nodes = new Map();                                              // 貼圖名 -> 所有引用它的 texture node，換級時直接換 value
+export const nodes = new Map();                                            // 貼圖名 -> 所有引用它的 texture node，換級時直接換 value
 const T = (name, at) => { const n = texture(px(128, 128, name.endsWith('_n') ? 255 : 128), at ?? uv()); if (!nodes.has(name)) nodes.set(name, []); nodes.get(name).push(n); return n; };
 
 // ---------- 天空可見度體積：離線烘焙的大範圍環境遮蔽 (一階球諧) ----------
@@ -18,7 +21,7 @@ const skyVis = Fn(([n, push]) => {
   const e = p.sub(.5).abs(), inside = float(1).sub(smoothstep(.44, .5, max(e.x, e.z))).mul(float(1).sub(smoothstep(.85, 1, p.y)));
   const s = volNode.sample(p.clamp(.004, .996)).toVar(), d = s.yzw.mul(2).sub(1), k = float(1.6);
   const v = s.x.add(dot(n, d).mul(k)).div(n.y.mul(.5).mul(k).add(1)).clamp(.04, 1);
-  return select(insideHall(positionWorld), float(.07), mix(1, v.pow(.55).mul(.70).add(.30), inside.mul(U.vis)));      // 提亮項近似多次反彈；活動中心室內不吃天光，另由 hall.js 打光
+  return select(insideHall(positionWorld).or(insideClass()), float(.07), mix(1, v.pow(.55).mul(.70).add(.30), inside.mul(U.vis)));      // 提亮項近似多次反彈；活動中心與教室的室內不吃天光，另由 hall.js、classroom.js 打光
 });
 
 // ---------- 地面高度圖（1 m 一格）：髒汙、車廂內裝以「離地高度」計算，不受坡地影響 ----------
@@ -29,8 +32,8 @@ export function initGround() {
 }
 
 // ---------- 夜間燈光：著色器內累加，白天以動態分支整段跳過 ----------
-const NL = 14; export const lampPos = Array.from({ length: NL }, () => new THREE.Vector4(0, -99, 0, 1)), lampCol = Array.from({ length: NL }, () => new THREE.Vector3());
-const uPos = uniformArray(lampPos, 'vec4'), uCol = uniformArray(lampCol, 'vec3');
+const NL = 15; export const lampPos = Array.from({ length: NL }, () => new THREE.Vector4(0, -99, 0, 1)), lampCol = Array.from({ length: NL }, () => new THREE.Vector3());
+const uPos = uniformArray(lampPos, 'vec4').setGroup(renderGroup), uCol = uniformArray(lampCol, 'vec3').setGroup(renderGroup);
 const lampSum = count => Fn(([n, wrap]) => {
   const sum = vec3(0).toVar();
   If(U.night.greaterThan(.01), () => { Loop(count, ({ i }) => {
@@ -53,14 +56,14 @@ const wind = Fn(() => {
   return p.add(vec3(sway.add(fl), fl.mul(.7), sway.mul(.55).sub(fl.mul(.6))).mul(U.wind));
 });
 
-const GROUND = /^(asphalt|grass|grass_field|soil|paving)$/, WEATHER = /^(tile_|wall_|brick_|concrete|white_wall|beige|granite|aggregate|roof_)/, LEAF = /^leaf_/;
+const ROAD = /^asphalt/, GROUND = /^(asphalt|asphalt_new|asphalt_old|grass|grass_field|soil|paving|paving_grey)$/, WEATHER = /^(tile_|wall_|brick_|concrete|white_wall|beige|granite|aggregate|wash_|roof_)/, LEAF = /^leaf_/;
 export const mats = {}; let files = { lo: [], hi: [] }, palette, paint = [0, 0], vehPalette, vehLamps = [], vehIndex = {};
 const has = n => files.lo.includes(n);
 
 // ---------- 純色材質的表面細節：依種類決定顆粒、刮痕、灰塵、纖維，名稱對應 Blender 的調色盤 ----------
 const SURFACE = [                                                      // [名稱, 顆粒起伏, 刮痕磨損, 灰塵, 纖維方向性]
-  [/^paint_/, .5, 1, .4, 0], [/^court_/, .35, .22, .22, 0], [/^(hall_|stage_front|screen|pane_|acrylic|table_)/, .10, .20, .25, 0], [/^(stage_red|drape_|tarp_|mat_)/, .45, .05, .25, .7], [/^(garage_|fin_|ward_|csu_|glass|win|lamp|lens|water|curtain|gold|plate|paper|chrome)/, 0, .1, .25, 0],
-  [/^(rubber|tyre)/, .55, .25, .9, 0], [/^(vinyl)/, .9, .15, .35, 0], [/^(wood)/, .25, .4, .5, 1], [/^(straw|card)/, .3, .2, .4, .8],
+  [/^paint_/, .5, 1, .4, 0], [/^court_/, .35, .22, .22, 0], [/^(class_|hall_|stage_front|screen|pane_|acrylic|table_)/, .10, .20, .25, 0], [/^(stage_red|drape_|tarp_|mat_)/, .45, .05, .25, .7], [/^(garage_|fin_|ward_|cg_|csu_|steel_(cab|desk)|board_felt|glass|win|lamp|lens|water|curtain|gold|plate|paper|chrome)/, 0, .1, .25, 0],
+  [/^hole_dark$/, .02, 0, .02, 0], [/^cast_iron$/, .45, .35, .22, 0], [/^(rubber|tyre)/, .55, .25, .9, 0], [/^(vinyl)/, .9, .15, .35, 0], [/^(wood)/, .25, .4, .5, 1], [/^(straw|card)/, .3, .2, .4, .8],
   [/^(black|plastic|plastic_dk|grey|interior|bed)$/, .7, .35, .6, 0], [/^(cone|pl_(red|blue)|letter_plum|orange)$/, .35, .8, .75, 0],
   [/^(steel|steel_dark|steel_bright|alu|alloy|bronze)$/, .12, .75, .45, 0], [/^paint$/, .05, 0, .45, 0], [/^(sc_|lens_)/, .05, .25, .30, 0], [/./, .16, .55, .6, 0],
 ];
@@ -78,7 +81,7 @@ function surface(m, base, rough, p, n, s, dirtH = 1) {
 }
 function finish(m, color, ao, wrap = 0, lights = lampLight) {
   m.colorNode = Array.isArray(color) ? vec4(lodTint(color[0]), color[1]) : lodTint(color); m.maskNode = lodMask();
-  m.aoNode = ao; const base = Array.isArray(color) ? color[0] : color; let lamp = lights(normalWorld, float(wrap)).mul(base).mul(.32); if (lights !== lampLightVeh) lamp = lamp.add(Fn(() => { const c = vec3(0).toVar(); If(insideHall(positionWorld), () => { c.assign(hallLight(normalWorld, U.night)); }).Else(() => { c.assign(porchLight(normalWorld, U.night)); }); return c; })().mul(base)); m.emissiveNode = m.userData.glow ? lamp.add(m.userData.glow) : lamp; return m;
+  m.aoNode = ao; const base = Array.isArray(color) ? color[0] : color; let lamp = lights(normalWorld, float(wrap)).mul(base).mul(.32); if (lights !== lampLightVeh) lamp = lamp.add(Fn(() => { const c = vec3(0).toVar(); If(insideHall(positionWorld), () => { c.assign(hallLight(normalWorld, U.night)); }).Else(() => { c.assign(porchLight(normalWorld, U.night).add(classLight(normalWorld, U.night))); }); return c; })().mul(base)); m.emissiveNode = m.userData.glow ? lamp.add(m.userData.glow) : lamp; return m;
 }
 // ---------- 車輛：烤漆 × 車色、車燈依 aState = (煞車, 左轉, 右轉, 大燈) 發光。prevWorld 供 TRAA 計算移動物件的動態向量 ----------
 const vehicle = m => { m.userData.prevWorld = mat4(attribute('aPrev0', 'vec4'), attribute('aPrev1', 'vec4'), attribute('aPrev2', 'vec4'), attribute('aPrev3', 'vec4')).mul(vec4(positionLocalRaw(), 1)); return m; };
@@ -135,7 +138,36 @@ export function signalMaterial() {
   const led = smoothstep(.9, .35, fract(p.mul(9)).sub(.5).length().mul(2)).mul(.5).add(.5);                                                                                      // LED 顆粒
   m.colorNode = mix(vec3(.02), c.mul(.05).add(.010), shape); m.emissiveNode = c.mul(shape).mul(led).mul(on.x).mul(mix(2.3, .8, U.night)); return m;
 }
+/** 冷氣室外機的扇葉：繞自身 z 軸轉動，不必逐幀更新矩陣。真實轉速（每秒十幾轉）在 60 fps 下會閃爍或看似倒轉，所以放慢 */
+function makeFan() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: .6 }), inst = mat4(...[0, 1, 2, 3].map(i => attribute('aPrev' + i, 'vec4'))), seed = aFade.z; m.name = 'fan';
+  const turn = (v, back) => { const a = fract(U.time.sub(back).mul(seed.mul(.5).add(FAN_REV)).add(seed.mul(7))).mul(-Math.PI * 2), c = cos(a), s = sin(a); return vec3(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)), v.z); };      // 從正面看順時針：依葉片傾角，這個方向才是往外吹
+  m.positionNode = inst.mul(vec4(turn(attribute('position', 'vec3'), 0), 1)).xyz; m.userData.prevWorld = inst.mul(vec4(turn(attribute('position', 'vec3'), U.dt), 1));
+  m.normalNode = cameraViewMatrix.transformDirection(varying(inst.mul(vec4(turn(attribute('normal', 'vec3'), 0), 0)).xyz).normalize()).normalize();
+  const a = T('ph_aircon_arm'), deep = smoothstep(-.03, .06, varying(attribute('position', 'vec3').z)); m.roughnessNode = a.g; m.metalnessNode = a.b;
+  return finish(m, T('ph_aircon').rgb.mul(2).add(.06), a.r.mul(.4).add(.6).mul(deep.mul(.45).add(.55)).mul(skyVis(normalWorld, float(.3))));         // 掃描貼圖的葉片近黑，隔著鐵網看不出轉動，因此提亮；越靠機身內側越暗
+}
+const FAN_REV = 2.6;                                                 // 每秒轉數，各台再加 0～0.5
+/** 鳥：摺翅與展翅兩組羽毛都在同一個網格，依頂點色 R 分部位（見 blender/11_build_birds.py）
+ *  aState = (展翅程度, 拍翅角, 轉頭, 點頭)，aTint = (上一幀拍翅角, 身體俯仰, 收腳程度) */
+let birdMeta = {}; const BIRD_TEX = {}; export const initBirds = species => { birdMeta = species; for (const n in species) BIRD_TEX['bird_' + n] = 1; };
+function makeBird(name) {
+  const M = birdMeta[name.slice(5)], v3 = ([x, y, z]) => vec3(x, z, -y), mat = n => mat4(...[0, 1, 2, 3].map(i => attribute(n + i, 'vec4'))), cur = mat('aCur'), m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); m.name = name;
+  const C = attribute('color', 'vec4'), P = attribute('position', 'vec3'), Nm = attribute('normal', 'vec3'), st = attribute('aState', 'vec4'), ti = attribute('aTint', 'vec3'), k = select(P.z.lessThan(0), float(-1), float(1)), is = (a, b) => C.r.greaterThan(a).and(C.r.lessThan(b));
+  const rotX = (v, a) => { const c = cos(a), s = sin(a); return vec3(v.x, v.y.mul(c).sub(v.z.mul(s)), v.y.mul(s).add(v.z.mul(c))); }, rotY = (v, a) => { const c = cos(a), s = sin(a); return vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s))); }, rotZ = (v, a) => { const c = cos(a), s = sin(a); return vec3(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)), v.z); };
+  const sh = v3([M.shoulder[0], 0, M.shoulder[2]]).add(vec3(0, 0, k.mul(M.shoulder[1]))), hip = v3(M.hip), neck = v3(M.neck), open = smoothstep(.15, .9, st.x), shut = smoothstep(.05, .7, st.x).oneMinus(), legs = ti.z.mul(-1.25);
+  const pose = (v, dir, flap, tilt) => {                                                          // dir：法線只轉不移
+    const about = (o, f) => dir ? f(v) : f(v.sub(o)).add(o), wingA = k.mul(flap).mul(C.g.mul(.55).add(.45)).negate(), size = (f, s) => dir ? f : f.sub(sh).mul(s).add(sh);
+    const head = about(neck, p => rotY(rotZ(p, st.w.mul(C.g)), st.z.mul(C.g))), wing = size(about(sh, p => rotX(p, wingA)), open), fold = size(v, shut), leg = about(hip, p => rotZ(p, legs).mul(dir ? 1 : ti.z.mul(-.3).add(1)));
+    const top = select(is(.4, .6), wing, select(is(.15, .35), fold, head)), t = dir ? rotZ(top, tilt) : rotZ(top.sub(hip), tilt).add(hip); return select(C.r.greaterThan(.65), leg, t);
+  };
+  m.positionNode = cur.mul(vec4(pose(P, false, st.y, ti.y), 1)).xyz; m.userData.prevWorld = vec4(varying(mat('aPrev').mul(vec4(pose(P, false, ti.x, ti.y), 1)).xyz), 1);      // 在頂點階段算好；直接交出去會把四欄矩陣都變成片段輸入，超過 16 個的上限
+  m.normalNode = cameraViewMatrix.transformDirection(varying(cur.mul(vec4(pose(Nm, true, st.y, ti.y), 0)).xyz).normalize()).normalize().mul(faceDirection);
+  const t = uv(), eye = float(t.x.greaterThan(.5).and(t.x.lessThan(.625)).and(t.y.greaterThan(.875)).select(1, 0)); m.roughnessNode = mix(.72, .10, eye); m.metalnessNode = float(0);
+  const c = T(name).rgb; return finish(m, c.mul(mix(.60, .82, smoothstep(.45, .85, min(c.r, c.b)))), varying(C.b).mul(skyVis(normalWorld, float(.4))));
+}
 function make(name) {
+  if (name === 'fan') return makeFan(); if (name in BIRD_TEX) return makeBird(name);
   if (name === 'veh' || name === 'bus') return makeVehicle(name);
   const S = p => { const m = new THREE.MeshStandardNodeMaterial(p); m.name = name; return m; };
   const wx = positionWorld, wall = vec2(wx.x.add(wx.z), wx.y), N = normalWorld;
@@ -152,10 +184,20 @@ function make(name) {
   if (name === 'flat') {
     const m = S({}), P = r => texture(palette, vec2(uv().x, r)); let c = P(.125).rgb; const rm = P(.375), i = uv().x.mul(NPAL);
     const g = T('grunge', wx.xz.mul(.55)).g, g2 = T('grunge', wx.xz.mul(.07)).b, road = i.greaterThan(paint[0]).and(i.lessThan(paint[1])), court = i.greaterThan(paint[2]).and(i.lessThan(paint[1]));   // 路面標線磨損；球場 PU 面層較耐磨，只有零星褪色
-    c = c.mul(mix(.86, 1.08, T('grunge', wall.mul(.23)).b)); c = mix(c, mix(c.mul(.92), vec3(.15, .15, .148), smoothstep(.62, .82, g.mul(.72).add(g2.mul(.42))).mul(select(court, float(.16), float(.8)))), select(road, 1, 0));
+    c = c.mul(mix(.86, 1.08, T('grunge', wall.mul(.23)).b)); // 標線：成片剝落（各處輕重不同，露出柏油）、被裂縫切斷、輪胎磨灰
+    const rd = T('grunge_road', wx.xz.mul(.13)), fl = T('grunge_road', wx.xz.mul(.47).add(.37)).g, thr = mix(.95, .50, smoothstep(.30, .72, g2.mul(.65).add(g.mul(.35)))), peel = smoothstep(thr, thr.add(.07), fl), grey = smoothstep(.62, .82, g.mul(.72).add(g2.mul(.42)));
+    c = mix(c, select(court, mix(c.mul(.92), vec3(.15, .15, .148), grey.mul(.16)), mix(mix(mix(c.mul(.90), vec3(.13, .13, .126), grey.mul(.45)), vec3(.066, .066, .065), peel.mul(.93)), vec3(.016), smoothstep(.25, .7, rd.r).mul(.9))), select(road, 1, 0));
     const s = surface(m, c, rm.r, wx, N, texture(palette, vec2(uv().x, .875))); m.roughnessNode = s.rough; m.metalnessNode = rm.g; return finish(m, s.color, skyVis(N, float(.4)));
   }
   if (name === 'glass') { const m = new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false, roughness: .05, metalness: 0, side: THREE.DoubleSide }); m.name = name; m.opacityNode = float(.34); m.ior = 1.52; return finish(m, vec3(.06, .085, .085), float(1)); }
+  if (name === 'glass_clear') { const { m, color, alpha } = glassMaterial(skyVis(N, float(.5))); return finish(m, [color, alpha], skyVis(N, float(.5))); }
+  if (name === 'desk_ao') { const m = S({ transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), e = uv().sub(.5).abs().mul(2).oneMinus(); return finish(m, [vec3(.004), smoothstep(0, .55, e.x).mul(smoothstep(0, .55, e.y)).mul(.62)], float(1)); }      // 桌椅底下的接觸陰影
+  if (name === 'class_lamp') { const m = S({ roughness: .4 }); m.userData.glow = vec3(.94, 1, .97).mul(U.night.mul(1.9)); return finish(m, vec3(.62), float(.2)); }
+  if (name === 'cloth_green') {                                        // 窗簾：白天背光透出亮綠色，布紋由 uv（公尺）產生
+    const m = S({ side: THREE.DoubleSide, roughness: .92, metalness: 0 }), t = uv(), w = sin(t.x.mul(2600)).mul(sin(t.y.mul(2600))).mul(smoothstep(4, 1, positionWorld.sub(cameraPosition).length())).mul(.06).add(1), g = T('grunge', t.mul(.6)).b.mul(.25).add(.88), c = vec3(.085, .285, .200).mul(w).mul(g);
+    const x = t.x.mod(93 / 23), pane = x.sub(.32).div(.85).fract().sub(.5).abs(), lit = smoothstep(.86, 1.0, t.y).mul(smoothstep(2.72, 2.6, t.y)).mul(smoothstep(.27, .42, x)).mul(smoothstep(3.77, 3.62, x)).mul(smoothstep(.50, .44, pane).mul(.45).add(.55)).mul(smoothstep(.02, .07, t.y.sub(2.138).abs()).mul(.45).add(.55)), fold = N.z.abs().pow(2).mul(.75).add(.25);      // 透光只在窗洞範圍，窗框與橫檔投下較暗的影子；皺褶側面布料較厚、較暗
+    m.userData.glow = vec3(.040, .36, .19).mul(w).mul(g).mul(lit.mul(.93).add(.07)).mul(fold).mul(U.night.oneMinus()).mul(1.15); return finish(m, c, skyVis(N, float(.3)));
+  }
   if (name === 'net') { const m = S({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: .8 }), t = T(name); return finish(m, [t.rgb, t.a], skyVis(N, float(.4))); }
   if (name === 'hall_floor') {                                         // 綠色 PU 地板：刮痕、鞋印使反光深淺不一
     const m = S({ roughness: .5, metalness: 0 }), g = T('grunge', wx.xz.mul(.11)), s = T('wear', wx.xz.mul(vec2(.9, .35))), worn = smoothstep(.35, .75, g.g).mul(.5).add(smoothstep(.2, .6, s.g).mul(.5)), c = mix(vec3(.050, .150, .112), vec3(.085, .185, .150), worn).mul(g.b.mul(.35).add(.82)), r = worn.mul(.35).add(.08);
@@ -166,6 +208,11 @@ function make(name) {
   if (name === 'hall_lamp') { const m = S({ roughness: .4 }); m.userData.glow = vec3(1, .94, .82).mul(U.night.mul(1.2).add(1.8)); return finish(m, vec3(.5), float(.2)); }
   if (/^decals/.test(name)) { const m = S({ transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), t = T(name); return finish(m, [t.rgb, t.a.mul(.85)], skyVis(N, float(.4))); }
   if (name === 'veh_ao') { const m = vehicle(S({ transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })), e = uv().sub(.5).abs().mul(2).oneMinus(), a = smoothstep(0, .30, e.x.mul(4.5).min(1)).mul(smoothstep(0, .85, e.y)); return finish(m, [vec3(.006), a.mul(.72)], float(1)); }      // 車底接觸陰影
+  if (name === 'bird_ao') { const m = vehicle(S({ transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })), r = uv().sub(.5).length().mul(2); return finish(m, [vec3(.006), smoothstep(1, .25, r).mul(varying(attribute('aTint', 'vec3').x))], float(1)); }      // 鳥腳下的影子
+  if (name === 'nest') {                                              // 架在樹上的巢 (seed > .5) 跟著樹枝擺動，不含葉片的抖動
+    const m = S({ roughness: .95 }), p = positionLocal.toVar(), t = U.time, h = smoothstep(.2, 14, p.y), g = sin(t.mul(.75).add(p.x.mul(.11)).add(p.z.mul(.09))).mul(.6).add(sin(t.mul(1.7).add(p.x.mul(.27)).sub(p.z.mul(.2))).mul(.3)).add(.25), w = h.mul(h).mul(.16).mul(g).mul(U.wind).mul(aFade.z.greaterThan(.5).select(1, 0));
+    m.positionNode = p.add(vec3(w, 0, w.mul(.55))); return finish(m, T(name).rgb, skyVis(N, float(.4)));
+  }
   if (/^win_/.test(name)) {
     const m = S({ roughness: .07, metalness: 0 }), id = hash(floor(wx.x.mul(.31)).add(floor(wx.y.mul(.29)).mul(57)).add(floor(wx.z.mul(.31)).mul(131)));
     if (name === 'win_lit') m.userData.glow = mix(vec3(1, .62, .28), vec3(.85, .95, 1), id.greaterThan(.6).select(1, 0)).mul(id.mul(.7).add(.25)).mul(U.night).mul(.22);
@@ -173,13 +220,18 @@ function make(name) {
   }
   if (name === 'lamp') { const c = vec3(1, .86, .62), m = S({ roughness: .4 }); m.userData.glow = c.mul(U.night.mul(2.6).add(.05)); return finish(m, c.mul(.5), float(1)); }
 
-  const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'); let at = uv(), c = T(name).rgb, r = float(.8), ao = float(1);
-  if (GROUND.test(name)) { const far = T(name, uv().mul(.31).add(.37)).rgb, k = T('grunge', wx.xz.mul(.045)).b; c = mix(c, far, smoothstep(.35, .7, k).mul(.55)); c = c.mul(mix(.80, 1.18, T('grunge', wx.xz.mul(.021).add(.3)).b)); if (name === 'asphalt') c = mix(vec3(dot(c, vec3(.333))), c, .4).mul(1.05).add(.004); }
+  const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'), kind = name; if (ROAD.test(name)) name = 'asphalt'; let at = uv(), c = T(name).rgb, r = float(.8), ao = float(1);
+  if (GROUND.test(name)) { const far = T(name, uv().mul(.31).add(.37)).rgb, k = T('grunge', wx.xz.mul(.045)).b; c = mix(c, far, smoothstep(.35, .7, k).mul(.55)); c = c.mul(mix(.80, 1.18, T('grunge', wx.xz.mul(.021).add(.3)).b)); if (name === 'asphalt') {
+    c = mix(vec3(dot(c, vec3(.333))), c, .4).mul(1.05).add(.004);                                            // 補鋪的柏油：新的偏黑、細料飽滿，舊的泛白；龜裂只在部分區域出現
+    if (kind !== name) { c = kind === 'asphalt_new' ? mix(c, vec3(.030), .42).mul(.80) : c.mul(1.22).add(.007); }
+    const fresh = kind === 'asphalt_new', rd = T('grunge_road', wx.xz.mul(.13)), spot = smoothstep(.46, .66, T('grunge', wx.xz.mul(.017).add(.61)).b); c = c.mul(mix(.80, 1.20, rd.b)); c = mix(c, vec3(.011), smoothstep(.2, .75, rd.r).mul(fresh ? .12 : .82).mul(spot.mul(.8).add(fresh ? 0 : .2)));
+  } }
   if (has(name + '_arm')) { const a = T(name + '_arm'); ao = a.r; r = a.g; m.metalnessNode = a.b; }
   if (has(name + '_n')) m.normalNode = normalMap(T(name + '_n'), vec2(name === 'asphalt' ? .8 : 1));
   if (WEATHER.test(name)) {                                           // 牆面：大尺度色差 + 垂直流痕 + 近地髒汙
     const g = T('grunge', wall.mul(.13)).b, s = T('grunge', vec2(wall.x.mul(.9), wall.y.mul(.07))).b, foot = smoothstep(1.1, 0, wx.y).mul(T('grunge', wall.mul(.6)).b);
-    c = c.mul(mix(.80, 1.14, g)).mul(mix(1, .78, smoothstep(.55, .85, s).mul(N.y.abs().oneMinus()))).mul(mix(vec3(1), vec3(.60, .56, .49), foot.mul(.75))); r = r.add(g.sub(.5).mul(.18)).clamp(.15, 1);
+    const soft = /^(wall_|tile_ochre|tile_tan)/.test(name);              // 校舍的漆面與磁磚較新，流痕較淡
+    c = c.mul(soft ? mix(.90, 1.08, g) : mix(.80, 1.14, g)).mul(mix(1, soft ? .92 : .78, smoothstep(.55, .85, s).mul(N.y.abs().oneMinus()))).mul(mix(vec3(1), vec3(.60, .56, .49), foot.mul(.75))); r = r.add(g.sub(.5).mul(.18)).clamp(.15, 1);
   }
   m.roughnessNode = r;
   if (name === 'led') { m.userData.glow = T(name).rgb.mul(U.led); m.roughnessNode = float(.35); }
@@ -189,8 +241,14 @@ function make(name) {
   if (name === 'leaf_stem') { m.positionNode = wind(); c = vec3(.16, .22, .08); }
   return finish(m, c, ao.mul(skyVis(N, float(.5))));
 }
+/** 旗面：頂點由 cloth/view.js 每幀寫入（世界座標），aOld 是上一幀的位置。both：雙面印刷，背面的字也是正的 */
+export function clothMaterial(tex, both) {
+  const m = new THREE.MeshSSSNodeMaterial({ side: THREE.DoubleSide, roughness: .74, metalness: 0 }), t = uv(), c = T(tex, both ? vec2(select(faceDirection.lessThan(0), t.x.oneMinus(), t.x), t.y) : t).rgb.mul(.86); m.name = 'cloth_' + tex; m.userData.prevWorld = vec4(attribute('aOld', 'vec3'), 1);
+  m.specularIntensityNode = float(.4); m.thicknessColorNode = c.mul(.55); m.thicknessDistortionNode = float(.2); m.thicknessAmbientNode = float(.05); m.thicknessAttenuationNode = float(.3); m.thicknessPowerNode = float(2); m.thicknessScaleNode = float(1.6);      // 逆光時布面微微透亮
+  return finish(m, c, skyVis(normalWorld, float(.4)), .25);
+}
 export const material = name => mats[name] ??= make(name);
-const NPAL = 128;                                                    // 靜態物件的色票寬度，同 lib_mesh.py 的 NPAL；車輛為 64
+const NPAL = 256;                                                    // 靜態物件的色票寬度，同 lib_mesh.py 的 NPAL；車輛為 64
 function paletteTexture(pal, names, W) {                                 // 四列：顏色、粗糙與金屬度、(空)、表面細節
   const d = new Uint16Array(W * 4 * 4), h = THREE.DataUtils.toHalfFloat; pal.forEach((p, i) => { for (let k = 0; k < 3; k++) d[i * 4 + k] = h(p[k]); d[i * 4 + 3] = h(1); d[(W + i) * 4] = h(p[3]); d[(W + i) * 4 + 1] = h(p[4]); d[(W + i) * 4 + 3] = h(1); surfaceOf(names[i]).forEach((v, k) => { d[(W * 3 + i) * 4 + k] = h(v); }); });
   const t = new THREE.DataTexture(d, W, 4, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
@@ -207,6 +265,6 @@ const shadowMats = {}; export function shadowMaterial(name) {
 export async function loadTextures(loader, tier, onEach) {
   const want = files[tier].filter(n => nodes.has(n)); let i = 0;
   await Promise.all(Array.from({ length: tier === 'lo' ? 8 : 3 }, async () => { while (i < want.length) { const n = want[i++]; try {
-    const t = await loader.loadAsync(`./tex/${tier}/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tier === 'lo' ? 4 : 8; t.colorSpace = /(_n|_arm|^grunge)$/.test(n) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.needsUpdate = true;
+    const t = await loader.loadAsync(`./tex/${tier}/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tier === 'lo' ? 4 : 8; t.colorSpace = /(_n|_arm|^grunge|^grunge_road)$/.test(n) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.needsUpdate = true;
     const old = nodes.get(n)[0].value; for (const x of nodes.get(n)) x.value = t; old.dispose(); } catch (e) { console.warn('貼圖載入失敗', n, e); } onEach?.(1 / want.length); } }));
 }

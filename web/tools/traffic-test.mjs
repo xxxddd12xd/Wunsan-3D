@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TrafficSim } from '../src/traffic/sim.js';
 import { Path, ROUTES } from '../src/traffic/network.js';
+import { JUNCTIONS, SignalController } from '../src/traffic/signals.js';
 const specs = JSON.parse(readFileSync(new URL('../public/models/vehicles.json', import.meta.url))).models, DT = 1 / 60;
 const test = (name, f) => { const r = f(); console.log('✓', name, r ?? ''); };
 const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -59,6 +60,19 @@ test('公車行經範圍不壓上人行道', () => {
 test('多車流：跟車不追撞、全部遵守號誌', () => {
   const sim = new TrafficSim(specs, { random: seeded(11), spawns: [{ route: 'park_east', model: 'altis', max: 5, gap: [4, 9] }, { route: 'park_west', model: 'taxi', max: 5, gap: [3, 6] }, { route: 'bus12', model: 'bus', max: 1, gap: [5, 9] }] });
   const log = watch(sim, 900); assert.equal(log.red, 0); assert(log.crossed > 40, `只有 ${log.crossed}`); assert.equal(log.hit, 0, `車身重疊 ${log.hit} 次：${log.where}`); assert(log.minGap > .5, `最小車距 ${log.minGap}`); return `${log.crossed} 次過停止線、最小車距 ${log.minGap.toFixed(2)} m`;
+});
+
+test('校門口每條行穿線：兩端都有面向行人的行人號誌，且符合時制計畫', () => {
+  const heads = JSON.parse(readFileSync(new URL('../public/models/scene.json', import.meta.url))).signals.filter(([j, , k]) => j === 'gate' && k === 'ped');
+  // [名稱, 行人燈組, 被橫越的車流, 兩端]：公園路、岔路與側路車流同時相；側路與公園路車流同時相
+  const X = [['公園路西側', 'PE', 'EW', [16.2, -11.1], [16.2, -26.5]], ['公園路東側', 'PE', 'EW', [-17, -11.1], [-17, -26.5]], ['側路', 'PN', 'S', [-5.6, -39.4], [5, -39.4]], ['停車場岔路', 'PE', 'EW', [8, -31.2], [8, -37.1]]], used = new Set();
+  for (const [name, g, , a, b] of X) for (const [from, to] of [[a, b], [b, a]]) {
+    const L = Math.hypot(from[0] - to[0], from[1] - to[1]), ok = heads.filter(([, q, , x, y, , f]) => q === g && Math.hypot(x - to[0], y - to[1]) < 7.5 && (Math.cos(f) * (from[0] - to[0]) + Math.sin(f) * (from[1] - to[1])) / L > .9);
+    assert(ok.length, `${name}：從 (${from}) 看不到對岸的行人號誌`); ok.forEach(h => used.add(h));
+  }
+  assert.equal(used.size, heads.length, '有行人號誌沒有對應的行穿線');
+  for (const plan of Object.keys(JUNCTIONS.gate.plans)) { const c = new SignalController('gate', JUNCTIONS.gate); c.setPlan(plan); c.t = 0; const seen = {}; for (let t = 0; t < c.cycle - 1; t += .1) { c.update(.1, plan === 'peak' ? 8 : 12); for (const [name, g, v] of X) { const walk = c.state[g] !== 'R'; seen[g] |= walk; assert(!walk || c.state[v] === 'R', `${name} ${plan}：行人通行時 ${v} 未紅燈`); } } assert(seen.PE && seen.PN); }
+  return `${X.length} 條、${heads.length} 個行人燈`;
 });
 
 test('行人站在車道上，公車會停下等候', () => {

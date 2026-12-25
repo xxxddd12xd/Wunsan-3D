@@ -8,7 +8,7 @@ const NAMES = {
   車輛: { ...Object.fromEntries(ENGINES.bus.layers.map(r => ['bus' + r, `公車引擎 ${r} 轉`])), cabin: '車內行駛', ...Object.fromEntries(Object.entries({ car: '轎車' }).flatMap(([k, n]) => ENGINES[k].layers.flatMap(r => [[`${ENGINES[k].loop}Pulse${r}`, `${n}引擎 ${r} 轉（燃爆）`], [`${ENGINES[k].loop}Tick${r}`, `${n}引擎 ${r} 轉（敲擊）`]]))), beep: '轉彎警示音', tick: '方向燈 滴', tock: '方向燈 答', airShort: '氣壓煞車（短）', airLong: '氣壓煞車（長）', doorAir: '車門氣動', doorThunk: '車門到位' },
   校門: { motor: '馬達', drag: '伸縮門拖動', rollers: '伸縮門滾輪', clank: '金屬碰撞', doorOpen: '側門打開', doorSwing: '側門關上（移動）', doorShut: '側門關上（撞擊）', aircon: '冷氣室外機', bell: '上課鐘' }, 行人: { step0: '腳步 1', step1: '腳步 2', step2: '腳步 3' },
   環境: { city: '城市底噪', traffic: '遠處車流', trees: '風吹樹葉', night: '夜間蟲鳴', kids: '校園人聲', pink: '風與胎噪的原料' },
-  鳥: Object.fromEntries([['bulbul', '白頭翁'], ['sparrow', '麻雀'], ['whiteeye', '綠繡眼'], ['dove', '珠頸斑鳩'], ['barbet', '五色鳥']].flatMap(([k, n]) => [0, 1, 2, 3, 4].map(i => [k + i, `${n} ${i + 1}`]))),
+  鳥: Object.fromEntries([['bulbul', '白頭翁'], ['sparrow', '麻雀'], ['dove', '珠頸斑鳩']].flatMap(([k, n]) => [0, 1, 2, 3, 4].map(i => [k + i, `${n} ${i + 1}`]))),
 };
 const LOOPS = /Pulse|Tick|motor|rollers|pink/;
 // 場景：t0 = 交通先快轉幾秒，act(t, s) 每一步可改變狀態

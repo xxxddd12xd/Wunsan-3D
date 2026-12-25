@@ -17,6 +17,8 @@ export const JUNCTIONS = {
   },
   // 大埤路口：大埤路 (EW) × 同一條道路 (N)
   dapi: { offset: 50, plans: { normal: CYCLE([['EW'], 32], [['N'], 14]) }, schedule: [] },
+  // 公園路尾段：公園路 (EW) × 濱山街 (N)。目前沒有車流行經，只有燈號運轉
+  zheng: { offset: 22, plans: { normal: CYCLE([['EW'], 30], [['N'], 24]) }, schedule: [] },
 };
 const PED_FLASH = 6;                                                    // 行人綠燈結束前閃爍的秒數
 

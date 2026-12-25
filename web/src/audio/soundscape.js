@@ -12,7 +12,7 @@ export const MIX = {
   city: .4, trees: .42, traffic: .5, wind: .16, night: .3, kids: .7, birds: .3, aircon: .5, reverb: .5,
 };
 // 鳥種：出現比重、活動時段權重 [清晨, 白天, 傍晚]、音量、棲息高度
-const BIRDS = [['bulbul', 3, [1, .6, .8], 1, 6], ['sparrow', 4, [.8, 1, 1], .6, 3.5], ['whiteeye', 2.5, [1, .7, .5], .5, 6], ['dove', 1.2, [.8, .7, .7], .8, 8], ['barbet', 1, [.6, .8, .3], .7, 9]];
+const BIRDS = [['bulbul', 3, [1, .6, .8], 1, 6], ['sparrow', 4, [.8, 1, 1], .6, 3.5], ['dove', 1.2, [.8, .7, .7], .8, 8]];
 const PA = [[-30, 9.2, 12], [30, 25.6, 12]];                              // 校園廣播喇叭
 const YARD = [[-2, 64, 2, 1], [-34, 26, 6, .5]];                          // 學生聲音的位置：校園中央、教室大樓。最後一項是音量比例
 
@@ -67,8 +67,8 @@ export class Soundscape {
     this.cabinTone = this.filter('lowpass', 900, .5, this.cabin = this.gain(0, this.out)); this.cabinSrc = this.loop('cabin', this.cabinTone);
     this.aircons = this.site.aircons.slice(0, 3).map(() => { const o = this.spot(0, 0, -50, { ref: 1.8, solid: false, send: .02 }); o.g = this.gain(0, o.input); o.wait = 0; this.loop('aircon', o.g); return o; });
   }
-  ambience(dt, { t, hour, follow, vehicles }) {
-    const c = this.cam, high = ramp(8, 90, c.h), day = ramp(5, 7, hour) * (1 - ramp(18.5, 21, hour) * .55), rush = max(0, 1 - abs(hour - 8) / 1.5, 1 - abs(hour - 17.5) / 1.8);
+  ambience(dt, { t, hour, follow, vehicles, birds }) {
+    const c = this.cam, high = ramp(8, 90, c.h), day = ramp(5, 7, hour) * (1 - ramp(18.5, 21, hour) * .55 - ramp(21.5, 24, hour) * .45), rush = max(0, 1 - abs(hour - 8) / 1.5, 1 - abs(hour - 17.5) / 1.8);
     // 公車靠近時環境聲退後一點；跟隨公車時以車內聲為主
     let bus = 0; for (const [v, o] of this.cars) bus = max(bus, clamp(9 / o.E.d) * (.35 + .65 * clamp(v.v / 5))); const riding = follow && vehicles.length ? 1 : 0; this.ride += (riding - this.ride) * min(1, dt / .5); this.duck += ((1 - .35 * bus) * (1 - .45 * this.ride) - this.duck) * min(1, dt / .4); const k0 = this.duck;
     this.set(this.city.gain, MIX.city * k0 * (.5 + .35 * day + .3 * rush) * (1 + high * .4), .4);
@@ -82,7 +82,7 @@ export class Soundscape {
     this.cool(dt); if (this.ride > .001 || this.cabin.gain.last) { const v = max(0, ...vehicles.map(v => v.v)) / 12.5; this.set(this.cabin.gain, MIX.cabin * this.ride * (.12 + .88 * clamp(v) ** .8), .15); this.set(this.cabinTone.frequency, 500 + 3800 * v, .15); this.set(this.cabinSrc.playbackRate, .86 + .2 * v, .15); }
 
     const dawn = ramp(5, 5.5, hour) * (1 - ramp(7, 9, hour)), dusk = ramp(16, 17, hour) * (1 - ramp(17.8, 18.4, hour)), noon = ramp(6.5, 8.5, hour) * (1 - ramp(16.5, 18, hour)), live = dawn + noon * .42 + dusk * .7;
-    if (live > .02 && (this.bird -= dt * live) <= 0) { this.bird = .5 + this.random() ** 2 * 3.2; this.sing([dawn, noon, dusk]); }
+    if (live > .02 && (this.bird -= dt * live) <= 0) { this.bird = .5 + this.random() ** 2 * 3.2; this.sing([dawn, noon, dusk], birds); }
   }
   /** 冷氣室外機：聲音掛在離相機最近的三台上，換位置時先淡出再搬過去 */
   cool(dt) {
@@ -92,10 +92,17 @@ export class Soundscape {
       this.hear(o);
     }
   }
-  sing(when) {
-    const c = this.cam, r = this.random, trees = this.site.trees.filter(([x, y]) => { const d = hypot(x - c.x, y - c.y); return d > 4 && d < 60; }); if (!trees.length) return;
+  /** birds：場景裡的鳥，由停著的那一隻發聲；沒有提供時（試聽頁）改從附近的樹發聲 */
+  sing(when, birds) {
+    const c = this.cam, r = this.random;
+    if (birds) {
+      const w = birds.map(b => { const d = hypot(b.x - c.x, b.y - c.y, b.z - c.z), k = BIRDS.find(k => k[0] === b.sp); return b.state === 'fly' || b.sing > 0 || d < 2 || d > 60 ? 0 : k[1] / birds.filter(o => o.sp === b.sp).length * k[2].reduce((s, a, i) => s + a * when[i], 0) * (b.state === 'ground' ? .5 : 1); }), sum = w.reduce((a, b) => a + b, 0); if (!sum) return;
+      let q = r() * sum, i = 0; while (i < w.length - 1 && (q -= w[i]) > 0) i++; const b = birds[i], id = b.sp + Math.floor(r() * 5), long = this.buf.get(id).duration, rate = .96 + r() * .08; b.sing = 0;
+      for (let k = b.sp === 'dove' ? 1 : 1 + Math.floor(r() * 3); k--;) { this.play(id, b.x, b.y, b.z + .1, MIX.birds * BIRDS.find(k => k[0] === b.sp)[3] * (.6 + r() * .4), { ref: 7, delay: b.sing, rate, send: .3 }); b.sing += long + (k ? .4 + r() * 1.4 : 0); } return;
+    }
+    const trees = this.site.trees.filter(([x, y]) => { const d = hypot(x - c.x, y - c.y); return d > 4 && d < 60; }); if (!trees.length) return;
     const w = BIRDS.map(([, k, act]) => k * act.reduce((s, a, i) => s + a * when[i], 0)); let q = r() * w.reduce((a, b) => a + b), i = 0; while (i < w.length - 1 && (q -= w[i]) > 0) i++;
-    const [name, , , g, z] = BIRDS[i], [x, y] = trees[Math.floor(r() * trees.length)], times = name === 'dove' || name === 'barbet' ? 1 : 1 + Math.floor(r() * 3), id = name + Math.floor(r() * 5), rate = .96 + r() * .08;
+    const [name, , , g, z] = BIRDS[i], [x, y] = trees[Math.floor(r() * trees.length)], times = name === 'dove' ? 1 : 1 + Math.floor(r() * 3), id = name + Math.floor(r() * 5), rate = .96 + r() * .08;
     for (let k = 0, d = 0; k < times; k++) { this.play(id, x + r() * 3 - 1.5, y + r() * 3 - 1.5, H(x, y) + z * (.8 + r() * .4), MIX.birds * g * (.6 + r() * .4), { ref: 7, delay: d, rate, send: .3 }); d += this.buf.get(id).duration + .4 + r() * 1.4; }
   }
 

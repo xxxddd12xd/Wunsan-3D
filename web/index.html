@@ -27,7 +27,7 @@
       <button id="lodview" title="以顏色標示 LOD：紅 L0、黃 L1、藍 L2">LOD 上色</button>
       <button id="sound" title="開關音效">聲音：關</button>
     </div>
-    <label class="time"><span id="clock">09:30</span><input id="time" type="range" min="5" max="21" step="0.05" value="9.5" aria-label="時間"></label>
+    <div class="time"><span id="clock">09:30</span><input id="time" type="range" min="0" max="24" step="0.05" value="9.5" aria-label="時間"><button id="flow" title="時間自動前進：現實 5 分鐘等於場景 24 小時" aria-pressed="false">自動流動</button></div>
     <div class="time" id="volrow" hidden><span>音量</span><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="音量"><button id="bell" title="播放上課鐘聲" disabled>鐘聲</button></div>
   </div>
   <pre id="stats" hidden></pre>

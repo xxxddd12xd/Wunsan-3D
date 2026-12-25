@@ -4,6 +4,7 @@
 每輛車 = 車身 (Veh_*) + 共用車輪 (Wheel_*)，公車另有車門葉片 (BusLeaf*)，由網頁端組裝"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy; bpy.ops.wm.read_factory_settings(use_empty=True)
+import lib_mesh; lib_mesh.NPAL = 64                                          # 車輛的色票寬度，同 materials.js 的 vehPalette
 from lib_vehicles import *
 load_font(); scn = bpy.context.scene
 
@@ -52,7 +53,7 @@ def car(name, c):
         def screen(d0, d1, ins, view, m, off):                                                        # 前後擋風玻璃，沿斜面的外緣取形
             k = (9, 5, 2)[Q()]; q = [d0 + (d1 - d0) * i / k for i in range(k + 1)]; z = lambda d, y: T(d) + CR(d) * (1 - (y / E(d)) ** 2); hw = [E(d) * .965 - ins for d in q]; ys = lambda h: [h * (1 - 2 * i / 8) for i in range(1, 8)]
             left = [(h, z(d, h)) for d, h in zip(q, hw)]; sk.patch(m, left + [(y, z(d1, y)) for y in ys(hw[-1])] + [(-y, v) for y, v in reversed(left)] + [(-y, z(d0, y)) for y in ys(hw[0])], view, off=off, grid=.075)
-        for (d0, d1), view in ((c['wind'], 'F'), (c['back'], 'B')): s = .035 if d1 > d0 else -.035; screen(d0, d1, .004, view, 'black', .004); screen(d0 + s, d1 - s * .8, .040, view, 'glass', .009)
+        for (d0, d1), view in ((c['wind'], 'F'), (c['back'], 'B')): s = .035 if d1 > d0 else -.035; screen(d0, d1, .004, view, 'black', .007); screen(d0 + s, d1 - s * .8, .040, view, 'glass', .012)
         # 車頭、車尾
         if 'grille' in c: g = c['grille']; sk.patch('black', g, 'F', off=.004); sk.slats('plastic', g, 'F', .024, .009, .009, 14); sk.seal(c.get('grille_m', 'chrome' if c.get('chrome') else 'plastic'), g, 'F', .008, .006, both=False)
         for g in c.get('intake', []): sk.patch('black', g, 'F', off=.004); sk.slats('plastic', g, 'F', .036, .014, .010, 10); sk.seal('plastic', g, 'F', .009, .005, both=False)
@@ -281,7 +282,7 @@ def bus(M):
             for y in (.35, .75): M.box('white', -5.6, -3.7, s * y - .02, s * y + .02, 3.17, 3.205); M.box('white', -.9, 1.5, s * y - .02, s * y + .02, 3.17, 3.205); M.box('white', 2.4, 4.3, s * y - .02, s * y + .02, 3.17, 3.205)
         for y in (-.42, .42):
             for i in range(28): t = 2 * pi * i / 28; u = 2 * pi * (i + 1) / 28; M.face('black', [(-2.3 + (.62 if y > 0 else -.62), 0, 3.4115), (-2.3 + (.62 if y > 0 else -.62) + .33 * cos(t), .33 * sin(t), 3.4115), (-2.3 + (.62 if y > 0 else -.62) + .33 * cos(u), .33 * sin(u), 3.4115)])
-        for x in (-3.0, .55, 1.35, 4.2): M.box('steel_dark', x - .35, x + .35, .52, .98, .33, .66); M.tube('steel', [(x - .3, .75, .67), (x + .3, .75, .67)], .02, 8)                      # 電瓶箱、儲氣筒
+        for x in (-3.0, .55, 1.35, 4.2): M.box('steel_dark', x - .35, x + .35, .52, .98, .32, .66); M.tube('steel', [(x - .3, .75, .67), (x + .3, .75, .67)], .02, 8)                      # 電瓶箱、儲氣筒
         for y in (.55, .80): M.tube('steel_dark', [(-1.6, y - .2, .52), (-.4, y - .2, .52)], .12, 16)
         M.tube('steel', [(-5.0, .7, .38), (-6.02, .8, .36), (-6.13, .8, .36)], .05, 14); M.tube('black', [(-6.128, .8, .36), (-6.133, .8, .36)], .042, 14)
     if Q() < 2:

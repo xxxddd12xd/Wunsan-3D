@@ -7,11 +7,11 @@ UVS = json.load(open(TEX + 'campus_signs.json', encoding='utf8')); St.UVS.update
 FL = 5.35                                                                       # 室內地坪的世界高度，比門廊前的車道高 0.5～1.1 m（車道往北下坡）
 FLATS = (('maroon', (.150, .055, .058), .55, 0), ('gym_roof', (.56, .66, .47), .55, .1), ('gym_fascia', (.34, .45, .38), .55, .15), ('gym_grey', (.36, .37, .36), .85, 0), ('shutter', (.34, .38, .36), .5, .3), ('hall_wall', (.76, .73, .68), .85, 0), ('hall_ceil', (.085, .082, .085), .7, .1), ('hall_beam', (.33, .285, .235), .8, 0), ('hall_duct', (.36, .34, .27), .6, .2),
          ('fascia_green', (.030, .125, .060), .6, 0), ('stage_red', (.30, .010, .028), .9, 0), ('stage_front', (.10, .075, .10), .8, 0), ('screen', (.70, .66, .64), .9, 0), ('drape_green', (.065, .21, .035), .9, 0), ('mat_navy', (.016, .019, .034), .75, 0), ('mat_blue', (.030, .085, .24), .7, 0), ('mat_dark', (.050, .052, .056), .8, 0),
-         ('frp', (.60, .62, .62), .5, 0), ('post_yellow', (.72, .50, .035), .4, 0), ('hoop_blue', (.020, .115, .33), .45, 0), ('hoop_green', (.010, .125, .040), .5, 0), ('chair_red', (.50, .030, .055), .45, 0), ('door_yellow', (.56, .40, .13), .6, 0), ('tarp_green', (.030, .30, .075), .85, 0), ('hall_line', (.60, .64, .60), .5, 0), ('gym_teal', (.27, .44, .45), .5, .2), ('gym_fblue', (.44, .53, .56), .5, .2), ('metal_cream', (.58, .53, .40), .55, .1), ('peach', (.52, .31, .22), .8, 0), ('bougain', (.55, .035, .22), .75, 0), ('leafgreen', (.055, .12, .022), .75, 0), ('pane_blue', (.055, .115, .17), .12, 0), ('acrylic', (.42, .50, .52), .15, 0), ('louvre_grn', (.105, .155, .150), .5, .3), ('canopy_red', (.42, .035, .045), .6, 0), ('table_blue', (.028, .10, .15), .5, 0))
+         ('frp', (.60, .62, .62), .5, 0), ('post_yellow', (.72, .50, .035), .4, 0), ('hoop_blue', (.020, .115, .33), .45, 0), ('hoop_green', (.010, .125, .040), .5, 0), ('chair_red', (.50, .030, .055), .45, 0), ('door_yellow', (.56, .40, .13), .6, 0), ('tarp_green', (.030, .30, .075), .85, 0), ('hall_line', (.60, .64, .60), .5, 0), ('gym_teal', (.27, .44, .45), .5, .2), ('gym_fblue', (.44, .53, .56), .5, .2), ('metal_cream', (.58, .53, .40), .55, .1), ('peach', (.52, .31, .22), .8, 0), ('lib_green', (.042, .092, .068), .55, 0), ('stripe_tan', (.52, .35, .16), .8, 0), ('pane_blue', (.055, .115, .17), .12, 0), ('acrylic', (.42, .50, .52), .15, 0), ('canopy_red', (.42, .035, .045), .6, 0), ('table_blue', (.028, .10, .15), .5, 0))
 def materials():
     """在 make_flat() 之前呼叫"""
     mat('sign_c', 'sign_c.jpg', rough=.6); mat('roof_clay', 'roof_clay.jpg', scale=1); mat('tile_white', 'tile_white.jpg', scale=.5)
-    [mat(n, n + '.jpg', scale=.5) for n in ('tile_gym', 'brick_gym', 'tile_ochre')]; mat('wall_cream', 'wall_cream.jpg', scale=.3); mat('roof_slate', 'roof_slate.jpg', scale=1); mat('wall_white', 'wall_white.jpg', scale=.3); mat('wall_grey', 'wall_grey.jpg', scale=.4); mat('grass_field', 'grass_field.jpg', scale=.40)
+    [mat(n, n + '.jpg', scale=.5) for n in ('tile_gym', 'brick_gym', 'tile_ochre', 'brick_tan', 'tile_tan')]; mat('wall_cream', 'wall_cream.jpg', scale=.3); mat('wall_yellow', 'wall_yellow.jpg', scale=.3); mat('roof_slate', 'roof_slate.jpg', scale=1); mat('wall_white', 'wall_white.jpg', scale=.3); mat('wall_grey', 'wall_grey.jpg', scale=.4); mat('wall_ash', 'wall_ash.jpg', scale=.3); mat('grass_field', 'grass_field.jpg', scale=.40)
     for n in ('net', 'decals_field'): mat(n, n + '.png', rough=.8, cutout=True)
     mat('hall_floor', color=(.052, .150, .115), rough=.24, emit=1); mat('win_in', color=(.8, .85, .9), rough=.4, emit=1); mat('porch_lamp', color=(.7, .68, .62), rough=.4, emit=1); mat('hall_lamp', color=(.9, .9, .85), rough=.4, emit=1)      # 四種在網頁端 materials.js 另外寫著色
     for n, c, r, m in FLATS: mat(n, color=c, rough=r, metal=m)
@@ -77,6 +77,13 @@ def lathe_up(M, m, prof, n, x=0, y=0, z=0):
     X = M.X; M.X = X @ Matrix.Translation((x, y, z)) @ Matrix.Rotation(pi / 2, 4, 'X'); lathe(M, m, prof, n); M.X = X
 
 # ============ 活動中心外觀 ============
+GX = -3.5                                                                        # 整棟往東的平移量：下面的尺寸都以原位置書寫，輸出時才一起移（對照航照與三維建物圖，見 README）
+def moved(fn):
+    """模型、旗幟一起平移；web/src/hall.js 的 GX 要一致"""
+    def f(M):
+        n = len(St.CLOTHS); fn(M); d = V((GX, 0, 0)); M.v[:] = [v + d for v in M.v]
+        for c in St.CLOTHS[n:]: c['o'][0] = round(c['o'][0] + GX, 4)
+    return f
 X0, X1, XF, Y0, Y1 = -68., -24., -18., 27., 58.; EAVE = 11.2; TOP = 14.0; TW = 15.3               # 大跨距屋身 X0..X1，前棟 X1..XF；簷高、屋頂高、角塔高
 PY0, PY1, PX = 38.0, 47.4, -12.5; DOOR = (40.9, 44.1, 2.45)                      # 門廊的南北界、柱列前緣；大門 y0, y1, 高
 def shell(M):
@@ -205,7 +212,7 @@ def porch(M):
     M.box('wall_grey', x0 - 1.3, -14.0, y0 + .02, y1 - .02, -.12, 0, 'l'); M.box('wall_grey', x0 - 1.3, -14.0, y0 + .02, y1 - .02, -3, -.12, 't'); n = 8; g0, g1 = y0 + cw * 0 + .02, y1 - .02
     for i in range(n): x = -14.0 + i * .30; z = -(i + 1) * .165; ya, yb = (g0, g1) if x + .3 < x1 - cw else (y0 + cw + .005, y1 - cw - .005); M.box('wall_white', x, x + .30, ya, yb, -3, z, 'l'); (M.box('granite_grey', x, x + .315, ya, yb, z, z + .012, 'd') if q < 2 else None)
     for i in range(4):                                                           # 台階前四座 ㄇ 型不鏽鋼車阻
-        y = y0 + 1.35 + i * 1.95; g = Tn.H(-11.0, y + .6) - FL; M.tube('steel', [(-11.0, y, g - .1), (-11.0, y, g + .46), (-11.0, y + .05, g + .56), (-11.0, y + .14, g + .60), (-11.0, y + 1.16, g + .60), (-11.0, y + 1.25, g + .56), (-11.0, y + 1.30, g + .46), (-11.0, y + 1.30, g - .1)], .027, 10)
+        y = y0 + 1.35 + i * 1.95; g = Tn.H(-11.0 + GX, y + .6) - FL; M.tube('steel', [(-11.0, y, g - .1), (-11.0, y, g + .46), (-11.0, y + .05, g + .56), (-11.0, y + .14, g + .60), (-11.0, y + 1.16, g + .60), (-11.0, y + 1.25, g + .56), (-11.0, y + 1.30, g + .46), (-11.0, y + 1.30, g - .1)], .027, 10)
         if q == 0: [M.cyl('steel', -11.0, y + o, g, g + .015, .07) for o in (0, 1.3)]
     M.edge((x0 - 1.3, y0), (x0 - 1.3, y1)); d0, d1 = DOOR[0] - y0, DOOR[1] - y0  # 一樓門面：窗、門、大門、門、窗
     window(M, .95, 1.95, .85, 2.35, 2, 3, 0, bars=True); window(M, 6.95 + .75, 8.75, .85, 2.35, 2, 3, 0, bars=True)
@@ -235,7 +242,7 @@ def annex(M):
         if q == 0:
             for i in range(9): u = .7 + i * (L - 1.4) / 8; M.box('gym_grey', u - .03, u + .03, -.03, 0, 3.1, 4.0, 'b')
     M.X = Matrix(); z = 2.85; tx0, tx1, ty0, ty1 = -18., -13.0, y1, PY0; T = rect(tx0, tx1, ty0, ty1)      # 平台
-    M.stack('wall_white', [(T, z - .5), (T, z)]); M.edge((tx1, ty0), (tx1, ty1)); L = ty1 - ty0; M.box('tile_gym', 0, L, -.02, .22, z, z + 1.05); M.box('brick_gym', 0, L, -.03, .02, z - .5, z, 'b'); M.box('gym_grey', -.02, L + .02, -.06, .28, z + 1.05, z + 1.15)
+    M.stack('wall_white', [(T, z - .5), (T, z)]); M.edge((tx1, ty0), (tx1, ty1)); L = ty1 - ty0; M.box('tile_gym', 0, L, -.02, .22, z, z + 1.05); M.box('brick_gym', 0, L, -.03, 0, z - .5, z, 'b'); M.box('gym_grey', -.02, L + .02, -.06, .28, z + 1.05, z + 1.15)
     M.box('wall_white', 0, L, 1.6, 1.8, -4, z - .5); window(M, .4, 2.6, .8, 2.1, 5, 2, 1.6, bars=True); M.face('louvre', [(3.4, 1.585, -.4), (4.3, 1.585, -.4), (4.3, 1.585, 1.8), (3.4, 1.585, 1.8)]); M.X = Matrix(); handrail(M, [(tx1 - .1, ty0 + .1, z + 1.15), (tx1 - .1, ty1 - .1, z + 1.15)], .35, mid=False)
     St.sign(M, 'banner_2012', (tx1 + .10, y1 + 1.95, z + .30), 0, 3.8, 1.80, None)
     if q == 0: [M.tube('white_clean', [(tx1 + .10, y1 + 1.95 + sy * 1.9, z + .30 + sz * .9), (tx1 - .05, y1 + 1.95 + sy * 2.0, z + .30 + sz * 1.0)], .006, 4) for sy in (-1, 1) for sz in (-1, 1)]
@@ -257,7 +264,7 @@ def annex(M):
     for i in range(4): x = -13.75 + i * .62; M.X = Matrix.Translation((x, PY0 - .02, .30)); lathe(M, 'black', [(.055, .10), (.075, .10), (.075, 0)][::-1], 12 if q == 0 else 6); M.X = Matrix()
 def ramp(M):
     """門廊南側的無障礙坡道與白欄杆"""
-    q = Q(); x0, x1, ya, yb = XF, -16.2, PY1 + .15, 55.2; g = Tn.H(-16.5, yb) - FL; n = 12; P = [(mix(ya + 1.3, yb, i / n), mix(0, g + .02, i / n)) for i in range(n + 1)]; P = [(ya, 0)] + P
+    q = Q(); x0, x1, ya, yb = XF, -16.2, PY1 + .15, 55.2; g = Tn.H(-16.5 + GX, yb) - FL; n = 12; P = [(mix(ya + 1.3, yb, i / n), mix(0, g + .02, i / n)) for i in range(n + 1)]; P = [(ya, 0)] + P
     for (a, za), (b, zb) in zip(P, P[1:]): M.face('concrete', [(x0, a, za), (x1, a, za), (x1, b, zb), (x0, b, zb)]); M.face('tile_gym', [(x1, a, -3), (x1, b, -3), (x1, b, zb), (x1, a, za)])
     M.face('tile_gym', [(x0, ya, -3), (x1, ya, -3), (x1, ya, 0), (x0, ya, 0)])
     rail = [(x1 - .08, y, z) for y, z in P]; handrail(M, rail, .92, 'white', 1.5, r=.028); (M.tube('white', [(x, y, z + .72) for x, y, z in rail], .02, 8) if q < 2 else None)
@@ -281,7 +288,7 @@ def hall(M):
     # 西牆：入口開口；二樓控制室窗
     for a, b in ((HY0, e0 - .06), (e1 + .06, HY1)): M.box(W, HX1, HX1 + .25, a, b, 0, 2.55, 'td')
     M.box(W, HX1, HX1 + .25, HY0, HY1, 2.55, ST)
-    M.box('wood', HX1 - .03, HX1 + .28, e0 - .12, e0, 0, 2.55); M.box('wood', HX1 - .03, HX1 + .28, e1, e1 + .12, 0, 2.55); M.box('wood', HX1 - .03, HX1 + .28, e0 - .12, e1 + .12, 2.55, 2.70)
+    M.box('wood', HX1 - .03, HX1 + .28, e0 - .12, e0, 0, 2.55); M.box('wood', HX1 - .03, HX1 + .28, e1, e1 + .12, 0, 2.55); M.box('wood', HX1 - .03, HX1 + .28, e0 - .12, e1 + .12, 2.54, 2.70)
     tri_ = [(HX1, HY0, ST), (HX1, HY1, ST)] + [(HX1, y, zc(y)) for y in (HY1 - 6.2, CY, HY0 + 6.2)]; M.face(W, tri_)
     def inner(m, a, b, z0, z1, o=.02): M.face(m, [(HX1 - o, a, z0), (HX1 - o, a, z1), (HX1 - o, b, z1), (HX1 - o, b, z0)])
     for i in range(5): a = 37.2 + i * 2.2; inner('pane_blue', a, a + 1.8, 4.2, 5.4); [M.box('white', HX1 - .07, HX1, u, u + .05, 4.2, 5.4) for u in (a, a + .88, a + 1.75)]; [M.box('white', HX1 - .07, HX1, a, a + 1.8, z, z + .05) for z in (4.2, 5.35)]
@@ -306,7 +313,7 @@ def hall(M):
         M.tube('steel', [(xe - .05, yy, zr + 1.0), (xe - .05, y + sd * .1, zr + 1.0)], .03, 8)
         for i in range(3): M.box('mat_dark' if i else 'concrete', xe + 1.2, HX1 - .1, *sorted((y, y + sd * (2.7 - i * .9))), GZ + .22 + i * .32, GZ + .54 + i * .32)
         for x in COLS: c = sorted((g - sd * .75, g - sd * .15)); M.box('wall_white', x - .32, x + .32, *c, 0, GZ); M.box('mat_dark', x - .325, x + .325, c[0] - .005, c[1] + .005, 1.35, 1.5); (M.box(W, x - .18, x + .18, *sorted((y, g)), GZ - .42, GZ) if q < 2 else None)
-        for k, x in enumerate((-50.6, -47.4, -43.3, -40.2, -36.5, -33.2, -29.4)): St.sign(M, f'flag{(k + (sd > 0)) % 4}', (x, g + sd * .19, GZ + .30), pi / 2 * sd, .78, 1.07, None) if k % 3 != 2 else None
+        for k, x in enumerate((-50.6, -47.4, -43.3, -40.2, -36.5, -33.2, -29.4)): St.cloth(M, 'class', f'flag{(k + (sd > 0)) % 4}', (x, g + sd * .19, GZ + .30), pi / 2 * sd, .78, 1.07, 10, 13, 'top', back=.025, wind=.45) if k % 3 != 2 else None      # 室內只有穿堂風
         for x in COLS: M.box('black', x + 2.9, x + 3.45, *sorted((g + sd * .20, g + sd * .52)), GZ + .62, GZ + 1.32)      # 看台外側的喇叭
         if sd > 0:                                                              # 北側：白牆、大窗、綠色布幔
             for i in range(5):
@@ -473,9 +480,9 @@ def bench(M):
 
 # ============ 西側校舍（「操場空拍1、2」與空拍圖） ============
 CL = 6.5                                                                         # 教學區地坪，比車道高 1.4 m
-def hip(M, x0, x1, y0, y1, z, rise, ov=.8, m='roof_slate', sp=.50, seg=2.0):
-    """四坡屋頂：白色簷口、筒瓦與脊瓦"""
-    P = off(rect(x0, x1, y0, y1), ov); M.stack('white_clean', [(P, z - .28), (off(P, .06), z - .06), (off(P, .06), z)], True); a, b, c, d = [(*p, z + .02) for p in P]; ym, xm = (y0 + y1) / 2, (x0 + x1) / 2; w, h = (P[1][0] - P[0][0]) / 2, (P[2][1] - P[1][1]) / 2
+def hip(M, x0, x1, y0, y1, z, rise, ov=.8, m='roof_slate', sp=.50, seg=2.0, eave='white_clean'):
+    """四坡屋頂：簷口、筒瓦與脊瓦"""
+    P = off(rect(x0, x1, y0, y1), ov); M.stack(eave, [(P, z - .28), (off(P, .06), z - .06), (off(P, .06), z)], True); a, b, c, d = [(*p, z + .02) for p in P]; ym, xm = (y0 + y1) / 2, (x0 + x1) / 2; w, h = (P[1][0] - P[0][0]) / 2, (P[2][1] - P[1][1]) / 2
     if w >= h: r, s = (P[0][0] + h, ym, z + rise), (P[1][0] - h, ym, z + rise); F = ([a, b, s, r], [b, c, s, s], [c, d, r, s], [d, a, r, r])
     else: r, s = (xm, P[0][1] + w, z + rise), (xm, P[2][1] - w, z + rise); F = ([a, b, r, r], [b, c, s, r], [c, d, s, s], [d, a, r, s])
     for f in F: roof_face(M, f, sp, .085, True, seg, m)
@@ -490,10 +497,10 @@ def bays(M, a, b, z0, nf, n, fh=3.6, brick=True):
         z = z0 + f * fh
         for i in range(n):
             x0, x1 = i * w + .27, (i + 1) * w - .27; k = (x1 - x0) * .30
-            if brick: M.box('brick_bldg', x0 + k, x1 - k, .26, .42, z + .92, z + fh - .38, 'btd'); window(M, x0, x0 + k, z + .95, z + fh - .40, 1, 2, .39, 'win_dark', None); window(M, x1 - k, x1, z + .95, z + fh - .40, 1, 2, .39, 'win_dark', None)
+            if brick: M.box('brick_tan', x0 + k, x1 - k, .26, .42, z + .92, z + fh - .38, 'btd'); window(M, x0, x0 + k, z + .95, z + fh - .40, 1, 2, .39, 'win_dark', None); window(M, x1 - k, x1, z + .95, z + fh - .40, 1, 2, .39, 'win_dark', None)
             else: window(M, x0, x1, z + .95, z + fh - .40, 4, 2, .39, None, None)
             if q == 0 and (i * 5 + f * 3) % 4 == 0: M.box('ac_white', x0 + k + .1, x0 + k + .85, -.02, .26, z + 1.05, z + 1.55); M.box('steel_dark', x0 + k + .05, x0 + k + .90, -.05, .26, z + .99, z + 1.04)
-    for i in range(0, n + 1, 2): pipe(M, min(L - .12, max(.12, i * w + .34)), z0 - 3.4, T, -.02, 'white_clean', .05)
+    for i in range(0, n + 1, 2): pipe(M, min(L - .12, max(.12, i * w + .34)), z0 - 3.4, T - .02, -.02, 'white_clean', .05)
 def blank(M, a, b, z0, z1):
     """白色山牆：水漬分縫與雨水管"""
     L = M.edge(a, b); M.box('wall_white', 0, L, 0, .42, z0, z1)
@@ -502,64 +509,6 @@ def blank(M, a, b, z0, z1):
         for f in range(1, 5): M.box('gym_grey', .02, L - .4, -.010, 0, z0 + f * 3.6 + .30, z0 + f * 3.6 + .33, 'b')
         pipe(M, L - .3, z0, z1, 0, 'white_clean', .05)
     return L
-NW_, BAR, SW_, AH, AL_ = (22.3, 39.6, 72.6, 81.4), (22.3, 33.0, 81.4, 98.3), (22.3, 45.4, 98.3, 110.0), (17.6, 32.0, 110.0, 118.4), (32.0, 41.0, 110.0, 118.4)
-TWR, PORT = (21.3, 27.7, 104.6, 111.0), (102.6, 107.4, 112.2)                    # 塔樓；附屬樓架空入口的柱
-def campus_l(M):
-    """五層 L 形教學大樓：綠瓦斜屋頂、架空一樓、紅磚白框立面、東南角塔樓"""
-    q = Q(); F, H1 = 3.6, 18.0; c = lambda r: rect(*r); inn = lambda r, d=.4: off(rect(*r), -d)
-    for r, z in ((NW_, -3), (SW_, -3), (BAR, F - .5)): M.stack('wall_white', [(inn(r), z), (inn(r), H1)])
-    N, B, W = c(NW_), c(BAR), c(SW_)
-    L = blank(M, N[0], N[1], -3, H1 + .6)                                        # 北端山牆：三層橫窗、中央一列窗與百葉
-    for f in (1, 2, 3): window(M, .8, 3.2, f * F + 1.95, f * F + 2.55, 5, 1, 0, 'win_dark', 'gym_grey')
-    for f in (0, 1, 2, 3): window(M, 8.2, 9.7, f * F + .95, f * F + 2.75, 2, 2, 0, 'win_dark', 'gym_grey'); (M.box('louvre', 9.75, 10.5, -.10, 0, f * F + .95, f * F + 2.75, 'b') if f < 3 else None)
-    for f in (1, 3): window(M, 13.6, 15.6, f * F + .55, f * F + 1.15, 4, 1, 0, 'win_dark', 'gym_grey')
-    M.box('wall_white', 11.0, 13.2, -.85, 0, 4 * F - .3, 5 * F - .6); M.box('gym_grey', 10.95, 13.25, -.9, 0, 4 * F - .42, 4 * F - .3); M.face('shutter', [(11.2, -.856, 4 * F + .3), (12.7, -.856, 4 * F + .3), (12.7, -.856, 4 * F + 2.3), (11.2, -.856, 4 * F + 2.3)])
-    L = blank(M, N[1], N[2], -3, H1 + .6)                                        # 西端塔樓：一列窗，窗下橘紅磚
-    for f in range(5): window(M, 5.7, 6.9, f * F + 1.0, f * F + 2.7, 1, 2, 0, 'win_dark', None); (M.box('brick_bldg', 5.7, 6.9, -.05, 0, f * F + .25, f * F + .98, 'b') if f else None)
-    M.box('gym_grey', 3.6, 3.7, -.05, 0, H1 - 2.0, H1 - .9, 'b') if q < 2 else None
-    bays(M, N[2], (BAR[1], NW_[3]), F, 4, 2); bays(M, (BAR[1], BAR[2]), (BAR[1], BAR[3]), F, 4, 4); bays(M, (BAR[1], SW_[2]), (SW_[1], SW_[2]), F, 4, 3)
-    bays(M, (22.3, 104.0), (22.3, 81.4), F, 4, 7)                                # 東立面：七個柱間，南端緊鄰塔樓處有小陽台（「操場空拍3」）
-    L = blank(M, (22.3, 81.4), (22.3, 72.6), -3, H1 + .6)
-    for f in (1, 2, 3, 4):
-        for x in (2.5, 6.0): window(M, x, x + 1.35, f * F + .95, f * F + 2.8, 2, 3, 0, 'win_dark', 'gym_grey')
-    M.edge((22.3, 104.0), (22.3, 98.0)); z = 4 * F; M.box('wall_grey', .3, 3.3, -1.15, 0, z - .15, z, ''); M.box('tile_ochre', .3, 3.3, -1.15, -1.03, z, z + .62, 'd'); [M.box('tile_ochre', *sorted((x, x + .12)), -1.03, 0, z, z + .62, 'fbd') for x in (.3, 3.18)]
-    for i in range(4 if q < 2 else 1): M.box('wall_white', .3, 3.3, -1.13, -1.08, z + .70 + i * .10, z + .74 + i * .10)
-    for x in (.32, 1.77, 3.22): M.box('wall_white', x, x + .06, -1.14, -1.07, z + .62, z + 1.08, 'd')
-    L = blank(M, W[1], W[2], -3, H1 + .3)                                        # 西南翼端牆：三、四樓小陽台
-    for f in (2, 3, 4):
-        z = f * F; window(M, 1.3, 2.9, z + .1, z + 2.5, 2, 2, 0, 'win_dark', None); M.box('wall_grey', .8, 3.5, -.85, 0, z - .15, z, ''); M.box('brick_bldg', .8, 3.5, -.85, -.72, z - 1.1, z - .15); M.box('brick_bldg', .8, 3.5, -.03, 0, z - 1.1, z - .15, 'b')
-        for i in range(14 if q == 0 else 0): M.box('steel_dark', .82 + i * .2, .85 + i * .2, -.80, -.77, z, z + .9, 'd')
-        M.box('steel_dark', .8, 3.5, -.81, -.76, z + .9, z + .95) if q < 2 else None
-    bays(M, W[2], (27.8, SW_[3]), F, 4, 5); L = M.edge(W[2], W[3]); M.box('wall_white', 0, L, 0, .42, -3, F - .5)                   # 南立面與北面同樣是紅磚窗格（「操場空拍3」）
-    L = blank(M, W[3], (SW_[0], 104.0), -3, H1); M.X = Matrix()
-    for x in (BAR[0] + .35, (BAR[0] + BAR[1]) / 2, BAR[1] - .35):                # 架空層柱列、天花、樑
-        for y in rib_w(4, BAR[2], BAR[3]) : M.box('wall_white', x - .28, x + .28, y - .28, y + .28, -2, F - .49)
-    if q < 2:
-        for y in rib_w(4, BAR[2], BAR[3]): M.box('wall_white', BAR[0] + .4, BAR[1] - .4, y - .2, y + .2, F - .95, F - .495, 't')
-    P = off(rect(22.3, BAR[1], NW_[3] - 3, SW_[2] + 3), .8); xm, z = (P[0][0] + P[1][0]) / 2, H1 + .02; e, w, a, b = P[0][0], P[1][0], P[0][1], P[2][1]; M.box('white_clean', e, w, a, b, H1 - .28, H1)
-    roof_face(M, [(e, b, z), (e, a, z), (xm, a, z + 3.0), (xm, b, z + 3.0)], .50, .085, True, 2.0, 'roof_slate'); roof_face(M, [(w, a, z), (w, b, z), (xm, b, z + 3.0), (xm, a, z + 3.0)], .50, .085, True, 2.0, 'roof_slate'); M.tube('roof_slate', [(xm, a, z + 3.0), (xm, b, z + 3.0)], .13, 9)
-    hip(M, *NW_, H1 + .85, 3.0); hip(M, *SW_, H1 + .42, 3.7)
-    T = rect(*TWR); M.stack('wall_cream', [(T, 13.0), (T, H1 + 5.0)]); hip(M, *TWR, H1 + 5.0, 3.1, 1.1); u, v = (TWR[0] + TWR[1]) / 2, (TWR[2] + TWR[3]) / 2; M.tube('white_clean', [(u, v, H1 + 8.0), (u, v, H1 + 10.6)], .06, 8)
-    for e_ in range(4):                                                          # 塔樓：上緣水平分縫，東南轉角整片玻璃與外框格柵
-        L = M.edge(T[e_], T[(e_ + 1) % 4]); [M.box('peach', 0, L, -.03, 0, z, z + .10, 'b') for z in (H1 + 2.9, H1 + 3.5, H1 + 4.1)]; [M.box('peach', x, x + .28, -.05, 0, H1 + 3.0, H1 + 4.72, 'b') for x in (1.5, L - 1.78)]
-        if e_ in (2, 3): lattice(M, *((L - 2.9, L) if e_ == 2 else (0, 2.9)), 14.3, 20.2, 3, 6, .16, .22 if e_ == 2 else 0, .22 if e_ == 3 else 0)
-    M.X = Matrix(); annex_s(M); terrace(M)
-DX, DY, DZ, NS = 13.4, (72.2, 118.36), .10, 6                                   # 平台西緣前的台階：最上階 x、南北範圍、平台高（相對 CL）、級數
-def terrace(M):
-    """教學大樓東側的平台與通往車道的長台階（「操場空拍3」）"""
-    q = Q(); y0, y1 = DY; r, t = .25, .42; M.box('wall_grey', DX, 22.28, y0, y1, -1.9, DZ, 'd')
-    for i in range(1, NS):
-        a = DX - i * t; z = DZ - i * r; M.box('wall_cream', a, a + t, y0, y1, -1.9, z, 'dr')
-    for i in range(NS if q < 2 else 0): a = DX - i * t; M.box('granite_grey', a - .025, a + .06, y0 + .01, y1 - .01, DZ - i * r - .05, DZ - i * r + .006, 'rd')      # 止滑石條
-    for y in rib_w(17, y0, y1) if q < 2 else (): M.box('granite_grey', DX + .4, 17.5, y - .06, y + .06, DZ, DZ + .006, 'dfb')                  # 鋪面分縫
-    for a, b in ((y0 - .28, y0 - .01), (y1 + .05, y1 + .32)):                   # 兩端奶油色矮牆，隨台階斜下
-        P = [(DX - NS * t - .1, -1.9), (17.55, -1.9), (17.55, DZ + .42), (DX, DZ + .42), (DX - NS * t - .1, -1.05)]; f, g = [[(x, y, z) for x, z in P] for y in (a, b)]
-        M.face('wall_cream', f); M.face('wall_cream', g[::-1]); [M.face('wall_cream', [f[(i + 1) % 5], f[i], g[i], g[(i + 1) % 5]]) for i in range(1, 5)]
-def lattice(M, x0, x1, z0, z1, nx, nz, d, e0=0, e1=0):
-    """玻璃外的灰綠色金屬格柵：在 M.edge 座標內，外凸 d；e0、e1 為橫桿往左右多伸出的長度"""
-    q = Q(); M.face('win_dark', [(x0, -.02, z0), (x1, -.02, z0), (x1, -.02, z1), (x0, -.02, z1)])
-    for i in range(nx + 1): x = mix(x0, x1 - .07, i / nx); M.box('louvre_grn', x, x + .07, -d, -.021, z0, z1, 'b')
-    for i in range(nz + 1): z = mix(z0, z1 - .09, i / nz); M.box('louvre_grn', x0 - e0, x1 + e1, -d - .07, -d - .003, z, z + .09, '' if q == 0 else 'b')
 def punch(M, m, x0, x1, z0, z1, holes, d=.45):
     """開洞的厚牆：正面在 y=0，洞 (x0, x1, z0, z1) 的四個側面內縮 d"""
     X = sorted({x0, x1, *(h[0] for h in holes), *(h[1] for h in holes)})
@@ -569,71 +518,11 @@ def punch(M, m, x0, x1, z0, z1, holes, d=.45):
         M.face(m, [(a, 0, z), (b, 0, z), (b, 0, z1), (a, 0, z1)])
     for a, b, s, t in holes: M.face(m, [(a, 0, s), (a, d, s), (a, d, t), (a, 0, t)]); M.face(m, [(b, d, s), (b, 0, s), (b, 0, t), (b, d, t)]); M.face('wall_white', [(a, 0, s), (b, 0, s), (b, d, s), (a, d, s)]); M.face(m, [(a, d, t), (b, d, t), (b, 0, t), (a, 0, t)])
 def ac(M, x, z, d):
-    """窗邊冷氣室外機：機身、風扇罩、角鐵架"""
-    q = Q(); M.box('ac_white', x, x + .80, d - .34, d - .02, z, z + .56, 'b')
-    if q == 0: [M.tube('steel_dark', [(x + .30, d - .345, z + .28), (x + .30, d - .352, z + .28)], r, 14, cap=r < .1) for r in (.23, .07)]; [M.box('steel_dark', x + .08, x + .52, d - .356, d - .35, z + .10 + i * .06, z + .11 + i * .06, 'b') for i in range(7)]
+    """窗邊冷氣室外機：與警衛室、教室大樓共用同一種機身與扇葉，這裡只做角鐵架"""
+    q = Q(); p = M.X @ V((x + .40, d - .21, z))
+    if q == 0: aircon(*p, math.atan2(M.X[1][0], M.X[0][0]), .85, M.lift)
     if q < 2: M.box('steel_dark', x - .03, x + .83, d - .37, d, z - .05, z - .004, 'b')
 def slab(M, x0, x1, y0, y1, z, skip): M.box('wall_grey', x0, x1, y0, y1, z, z + .22, skip)
-def annex_s(M):
-    """南側附屬樓（「操場空拍3」；平面依衛星空拍圖）：土黃磁磚、兩層連窗的內凹窗洞、東面格柵與架空入口；西段較低。招牌小字照片看不清，未做"""
-    q = Q(); x0, x1, y0, y1 = AH; H, S_, o = 13.1, 7.3, 'tile_ochre'; ex, ey = 22.3, 100.0
-    L = M.edge((x1, y1), (x0, y1)); C = [(1.0, 2.8), (4.1, 5.9), (7.2, 9.0)]; G = [(.6, 2.9), (3.8, 6.2), (7.0, 9.4)]; d = .45                          # 南面
-    punch(M, o, 0, L, -3, H, [(a, b, 4.6, 10.7) for a, b in C] + [(a, b, .5, 3.2) for a, b in G] + [(11.0, 12.2, 1.4, 8.2)], d)
-    for i, (a, b) in enumerate(C):
-        window(M, a, b, 8.7, 10.7, 3, 2, d, None, None); window(M, a, b, 4.6, 6.6, 3, 2, d, None, None); M.box('wall_white', a, b, d - .10, d, 6.6, 8.7, 'blr'); ac(M, a + .06, 8.8 if i == 2 else 4.7, d); ac(M, a + .92, 8.8, d) if i == 2 else None
-    for a, b in G: window(M, a, b, .5, 3.2, 4, 2, d, 'win_dark', None); M.box('gym_grey', a - .1, b + .1, -.30, 0, 3.22, 3.36, 'b')
-    window(M, 11.0, 12.2, 5.6, 8.2, 1, 3, d, 'win_dark', None); M.box('wall_white', 11.0, 12.2, d - .08, d, 3.6, 5.6, 'blr'); window(M, 11.0, 12.2, 1.4, 3.6, 1, 3, d, 'win_dark', None); pipe(M, .25, -3, H - .3, 0, 'white_clean', .06); pipe(M, 10.2, -3, H - .8, 0, 'white_clean', .06)
-    L = M.edge((x0, y1), (x0, ey)); M.face(o, [(0, 0, S_), (L, 0, S_), (L, 0, H), (0, 0, H)]); M.face(o, [(0, 0, -3), (1.3, 0, -3), (1.3, 0, S_), (0, 0, S_)])          # 東面：上層格柵帶，南端一條落到地面
-    lattice(M, .0, 1.3, DZ + .08, S_ + .3, 2, 16 if q == 0 else 8, .30, .22); lattice(M, 1.3, L - 1.6, S_ + .3, 10.9, 14, 8 if q == 0 else 5, .30); lattice(M, .0, 1.3, S_ + .3, 10.9, 2, 8 if q == 0 else 5, .30, .22)
-    L = M.edge((x0, ey), (ex, ey)); M.face(o, [(0, 0, S_), (L, 0, S_), (L, 0, H), (0, 0, H)])
-    M.X = Matrix(); xi, yi, yj = x0 + 3.2, y1 - 1.3, ey + 2                      # 架空入口：退縮的牆、玻璃門、柱、天花
-    for a, b in (((x0, yi), (xi, yi)), ((xi, yj), (ex, yj))): L = M.edge(b, a) if a[1] == yi else M.edge(a, b); M.face(o, [(0, 0, -3), (L, 0, -3), (L, 0, S_), (0, 0, S_)])
-    L = M.edge((xi, yi), (xi, yj)); D = [(1.0, 3.6, .9, 5.6), (4.8, 8.2, -1.6, 2.6), (4.8, 8.2, 3.2, 5.6), (9.4, 12.6, .9, 5.6)]; punch(M, 'wall_cream', 0, L, -3, S_, D, .3)
-    for a, b, s, t in D: window(M, a, b, s, t, 4 if b - a > 3 else 3, 3 if t - s > 3 else 2, .3, 'win_dark', None)
-    M.X = Matrix(); M.face('wall_white', [(x0, y1, S_), (ex, y1, S_), (ex, ey, S_), (x0, ey, S_)])
-    for y in PORT: M.box('wall_white', x0 + .15, x0 + .65, y - .25, y + .25, -3, S_, 'td')
-    for y in rib_w(4, ey + 1, yi) if q < 2 else (): M.box('white_clean', x0 + 1.2, x0 + 2.4, y - .10, y + .10, S_ - .08, S_ - .003, 't')
-    M.box('canopy_red', x0 + .2, 22.28, 96.4, ey - .02, 4.7, 4.95); [M.tube('steel', [(x0 + .5, y, 4.95), (22.28, y, 6.6)], .025, 8) for y in (97.0, 99.4)] if q < 2 else None
-    L = M.edge((x1, y0), (x1, y1)); punch(M, o, 0, L, -3, H, [(a, a + 1.7, 8.8, 10.7) for a in (1.4, 5.0)], .3); [window(M, a, a + 1.7, 8.8, 10.7, 3, 2, .3, None, None) for a in (1.4, 5.0)]
-    M.X = Matrix(); slab(M, x0 - .9, x1 + .7, y0, y1 + .9, H, 'f'); slab(M, x0 - .9, 22.28, ey - .9, y0, H, 'b')
-    for x in rib_w(6, x0, x1): M.box(o, x - .10, x + .10, y1 - .02, y1 + .75, H - .34, H - .002, 'ft')
-    for y in rib_w(7, ey, y1): M.box(o, x0 - .75, x0 + .02, y - .10, y + .10, H - .34, H - .002, 'rt')
-    if q < 2:                                                                    # 屋頂：設備基座、冷氣、通風管
-        for x, y in ((24.4, 114.6), (26.0, 114.6), (29.4, 113.0)): M.box('wall_white', x - .6, x + .6, y - .45, y + .45, H + .22, H + .45, 'd'); M.box('ac_white', x - .5, x + .5, y - .2, y + .2, H + .45, H + 1.35, 'd')
-        for x, y in ((19.6, 116.8), (30.6, 116.4)): M.tube('steel', [(x, y, H + .2), (x, y, H + 1.2)], .09, 10); M.tube('steel', [(x, y, H + 1.2), (x, y, H + 1.32)], .20, 10)
-    x0, x1, y0, y1 = AL_; H = 7.4                                                # 西段：兩層，屋頂有混凝土棚架
-    L = M.edge((x1, y1), (x0, y1)); C = [(a, a + 2.0) for a in (.9, 3.7, 6.4)]; punch(M, o, 0, L, -3, H, [(a, b, z, z + 2.1) for a, b in C for z in (.8, 4.5)], .4); [window(M, a, b, z, z + 2.1, 3, 2, .4, None, None) for a, b in C for z in (.8, 4.5)]; ac(M, 1.0, .9, .4); ac(M, 6.5, 4.6, .4)
-    L = M.edge((x1, y0), (x1, y1)); C = [(a, a + 1.6) for a in (1.2, 5.2)]; punch(M, o, 0, L, -3, H, [(a, b, z, z + 1.7) for a, b in C for z in (1.0, 4.6)], .3); [window(M, a, b, z, z + 1.7, 3, 2, .3, None, None) for a, b in C for z in (1.0, 4.6)]; pipe(M, .3, -3, H, 0, 'white_clean', .06)
-    M.X = Matrix(); slab(M, x0 + .02, x1 + .7, y0, y1 + .7, H, 'fl'); P = off(rect(x0 + .02, x1, y0 + .02, y1), -.02); M.stack('wall_white', [(P, H + .22), (P, H + 1.1), (off(P, -.18), H + 1.1), (off(P, -.18), H + .23)], False)
-    for y in rib_w(4, 110.5, 117.9): M.box('wall_grey', x0 + .4, x1 - .4, y - .12, y + .12, 9.9, 10.2)
-    for x in (x0 + .7, (x0 + x1) / 2, x1 - .7): M.box('wall_grey', x - .12, x + .12, 110.5, 117.9, 10.2, 10.45); [M.box('wall_grey', x - .12, x + .12, y - .12, y + .12, H + .2, 9.9, 'td') for y in (111.6, 116.8)]
-ROWS = ((19.6, 54.0), (78.2, 110.0))                                             # 前排校舍東、西兩段，中間是停車空地
-def campus_row(M):
-    """前排三層校舍：北側走廊與綠瓦雨庇、浪板屋頂、屋緣一圈短柱欄杆（「操場空拍1」左下）"""
-    q = Q(); y0, y1, F, H1 = 59.4, 71.4, 3.5, 10.5
-    for k, (x0, x1) in enumerate(ROWS):
-        P = rect(x0, x1, y0, y1); I = rect(x0, x1, y0 + 2.2, y1); M.stack('wall_cream', [(I, -4), (I, H1)]); M.box('concrete', x0, x1, y0, y0 + 2.2, -4, 0, 'd'); nb = round((x1 - x0) / 4.3); L = M.edge(P[0], P[1]); w = L / nb
-        for f in range(3):
-            z = f * F; M.box('wall_white', 0, L, 0, 2.2, z + F - .35, z + F, 'b'); M.box('wall_white', 0, L, 0, .14, z + .95, z + 1.08); M.box('wall_white', 0, L, 0, .14, z, z + .14)
-            n = (nb * 14, nb * 9, 0)[q]; [M.box('wall_white', (i + .5) * L / n - .07, (i + .5) * L / n + .07, .03, .11, z + .14, z + .95, 'td') for i in range(n)]
-            if q == 2: M.face('wall_white', [(0, .07, z + .14), (L, .07, z + .14), (L, .07, z + .95), (0, .07, z + .95)])
-            for i in range(nb + 1): x = min(L - .2, max(.2, i * w)); M.box('wall_white', x - .2, x + .2, .15, .55, z, z + F - .35, 'td')
-            for i in range(nb): x = i * w; window(M, x + .9, x + w - 1.3, z + 1.0, z + 2.6, 4, 2, 2.2, None, None); M.box('wood' if f % 2 else 'pl_blue', x + w - 1.15, x + w - .3, 2.14, 2.2, z, z + 2.2, 'bd')
-            roof_face(M, [(-.2, -.75, z + F - .22), (L + .2, -.75, z + F - .22), (L + .2, 0, z + F + .16), (-.2, 0, z + F + .16)], .42, .08, True, .8)
-        for e in (1, 2, 3):
-            L = M.edge(P[e], P[(e + 1) % 4]); n = max(2, int(L // 4.3)); w = L / n
-            for f in range(3):
-                z = f * F; M.box('wall_white', 0, L, -.12, 0, z + F - .3, z + F - .02, 'b')
-                for i in range(n):
-                    x = i * w
-                    if e == 2 or 0 < i < n - 1 or f: window(M, x + .7, x + w - .7, z + 1.0, z + 2.6, 5, 2, 0, None, None); M.box('brick_bldg', x + .35, x + w - .35, -.05, 0, z + .1, z + .92, 'b')
-            for i in range(n + 1): x = min(L - .15, max(.15, i * w)); M.box('wall_white', x - .15, x + .15, -.2, 0, -4, H1, 'bt')
-        M.X = Matrix(); O = off(P, .25); M.stack('wall_white', [(O, H1 - .02), (O, H1 + .22)]); mt = 'gym_teal' if k == 0 else 'metal_cream'; ym = (y0 + y1) / 2 + .6
-        for A in ([(x1 - .5, y1 - .35, H1 + .35), (x0 + .5, y1 - .35, H1 + .35), (x0 + .5, ym, H1 + 1.7), (x1 - .5, ym, H1 + 1.7)], [(x0 + .5, y0 + .5, H1 + .35), (x1 - .5, y0 + .5, H1 + .35), (x1 - .5, ym, H1 + 1.7), (x0 + .5, ym, H1 + 1.7)]): corr(M, mt, A, .42, .022)
-        for x in (x0 + .5, x1 - .5): f = [(x, y0 + .5, H1 + .2), (x, y1 - .35, H1 + .2), (x, y1 - .35, H1 + .35), (x, ym, H1 + 1.7), (x, y0 + .5, H1 + .35)]; M.face(mt, f if x > (x0 + x1) / 2 else f[::-1])
-        for e in range(4):                                                      # 屋緣短柱欄杆
-            L = M.edge(O[e], O[(e + 1) % 4]); n = max(3, int(L / 1.5)); [M.box('wall_white', i * L / n - .07 + (.09 if i == 0 else -.09 if i == n else 0), i * L / n + .07 + (.09 if i == 0 else -.09 if i == n else 0), .04, .20, H1 + .22, H1 + .95, 'd') for i in range(n + 1)]; M.box('wall_white', 0, L, .02, .22, H1 + .95, H1 + 1.07); (M.box('wall_white', 0, L, .08, .16, H1 + .55, H1 + .62) if q < 2 else None)
-        M.X = Matrix()
 def school(M, x0, x1, y0, y1, nf, m, roof, lift, fh=3.5, panel=None, ends='metal_cream'):
     """其他校舍：窗列立面加屋頂。roof：solar=太陽能板雙坡、metal=淺藍浪板、flat=女兒牆平頂"""
     q = Q(); M.lift = lift; P = rect(x0, x1, y0, y1); H1 = nf * fh; M.stack(m, [(P, -7), (P, H1)])
@@ -661,43 +550,14 @@ def school(M, x0, x1, y0, y1, nf, m, roof, lift, fh=3.5, panel=None, ends='metal
                 for i in range(k): s0, s1 = .06 + .88 * i / k, .06 + .88 * (i + .96) / k; M.face('solar', [u(s0, .06), u(s1, .06), u(s1, .95), u(s0, .95)])
     M.lift = CL
 def campus_west(M): school(M, 80, 95, 77.4, 114.6, 3, 'wall_white', 'solar', CL, panel='brick_bldg'); school(M, 98, 121.5, 78, 93.4, 2, 'wall_cream', 'solar', CL)
-def campus_south(M):
-    """田徑場西側校舍：淺藍屋頂長棟、圓弧陽台樓與相連的磚色大樓、東南側小棟"""
-    school(M, 33.2, 95, 130.8, 144, 3, 'wall_cream', 'metal', 4.6, panel='brick_bldg'); school(M, 49.4, 97.8, 160.6, 176, 4, 'peach', 'flat', 2.2); school(M, 24, 45.6, 188.2, 200, 3, 'wall_white', 'solar', 1.2)
-    M.lift = 2.6; round_tower(M)
-def round_tower(M):
-    q = Q(); cx, cy, r = 38., 171.4, 8.6; n = (48, 32, 20)[q]; H, fh = 5, 3.5; pt = lambda a, k: (cx + k * cos(a), cy + k * sin(a)); A = [2 * pi * i / n for i in range(n)]; C = [pt(a, r) for a in A]; M.stack('wall_cream', [(C, -5), (C, H * fh)])
-    for f in range(H + 1):
-        z = f * fh; t = .95 if f < H else .5; o = [pt(a, r + 1.55) for a in A]; i_ = [pt(a, r + 1.38) for a in A]; M.stack('wall_white', [(o, z - .24), (o, z + t), (i_, z + t), (i_, z)], False); M.face('concrete', [(*p, z + .012) for p in i_]); M.face('wall_white', [(*p, z - .24) for p in o[::-1]])
-        if q < 2: M.stack('peach', [([pt(a, r + 1.60) for a in A], z - .05), ([pt(a, r + 1.60) for a in A], z + .10)])
-        if f == H: break
-        for i in range(n):
-            a, b = A[i], A[i] + 2 * pi / n; p, s = pt(a + .02, r + .03), pt(b - .02, r + .03); M.face('win_lit' if R(0, 1) < .3 else 'win_dark', [(*p, z + 1.0), (*s, z + 1.0), (*s, z + 2.75), (*p, z + 2.75)])
-            if q < 2:
-                for u0, z0, z1 in ((a, 1.0, 2.75),): u, v = pt(a - .012, r + .06), pt(a + .012, r + .06); M.face('white', [(*u, z + z0), (*v, z + z0), (*v, z + z1), (*u, z + z1)])
-                u, v = pt(a, r + .05), pt(b, r + .05); M.face('white', [(*u, z + 1.95), (*v, z + 1.95), (*v, z + 2.02), (*u, z + 2.02)])
-            if i % 4 == 0 and q < 2: e = V(pt(a, r + 1.25)); M.tube('wall_white', [(*e, z), (*e, z + fh - .24)], .14, 8, cap=False)
-    C = [pt(a, 4.6) for a in A]; o = [pt(a, 5.0) for a in A]; M.stack('peach', [(C, H * fh), (C, H * fh + 3.4)]); M.stack('wall_white', [(o, H * fh + 3.4), (o, H * fh + 3.75)])
-def pergola(M):
-    """球場西側的弧形花架（九重葛）"""
-    q = Q(); c, r0, r1 = (31.5, 89.2), 11.2, 13.4; n = 14; A = [pi - .78 + 1.56 * i / n for i in range(n + 1)]; p = lambda a, r: (c[0] + r * cos(a), c[1] + r * sin(a)); H = 2.75
-    for r in (r0, r1): M.tube('white_clean', [(*p(a, r), H) for a in A], .06, 10)
-    for i, a in enumerate(A):
-        u, v = p(a, r0 - .35), p(a, r1 + .35); M.tube('white_clean', [(*u, H + .10), (*v, H + .10)], .04, 8)
-        if i % 2 == 0: [M.tube('white_clean', [(*p(a, r), -1.6), (*p(a, r), H)], .055, 12) for r in (r0, r1)]
-    for k in range(5): r = r0 + (r1 - r0) * k / 4; M.tube('white_clean', [(*p(a, r), H + .16) for a in A], .02, 6)
-    rnd = random.Random(3); N = (9000, 2600, 700)[q]; s = (.055, .10, .19)[q]                                                          # 花與葉
-    for i in range(N):
-        a = rnd.uniform(A[0], A[-1]); r = rnd.uniform(r0 - .5, r1 + .6); d = rnd.random() ** 2.2; z = H + .15 + rnd.uniform(0, .5) - (d * 1.5 if r > r1 - .1 or r < r0 + .1 else 0); x, y = p(a, r); e = V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-.6, .6))).normalized() * s; f = e.cross(V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 1))).normalized() * s * .7; o = V((x, y, z)); g = [o - e, o + f, o + e, o - f]; m = 'bougain' if rnd.random() < .55 else 'leafgreen'; both(M, m, g)
 def tent(M):
     """活動中心南側的白色帳篷"""
     P = rect(-1.8, 1.8, -1.8, 1.8); Z = 2.3
     for i in range(4): a, b = P[i], P[(i + 1) % 4]; f = [(*a, Z), (*b, Z), (0, 0, Z + 1.1)]; both(M, 'white_clean', f); g = [(*a, Z - .28), (*b, Z - .28), (*b, Z), (*a, Z)]; both(M, 'white_clean', g); M.tube('steel', [(*a, 0), (*a, Z)], .025, 14); M.tube('steel', [(*a, Z), (*b, Z)], .018, 10); M.tube('steel', [(*a, Z), (0, 0, Z + 1.09)], .015, 10); M.box('steel', a[0] - .07, a[0] + .07, a[1] - .07, a[1] + .07, 0, .02); M.tube('steel', [(a[0], a[1], 1.5), (a[0] * .62 + b[0] * .38, a[1] * .62 + b[1] * .38, Z)], .014, 10); M.tube('steel', [(b[0], b[1], 1.5), (a[0] * .38 + b[0] * .62, a[1] * .38 + b[1] * .62, Z)], .014, 10)
-PARKED = [['altis', 71.0, 66.5, pi / 2, (.05, .052, .056)], ['cross', 68.2, 66.3, -pi / 2, (.50, .50, .49)], ['sienta', 64.4, 66.6, pi / 2, (.10, .10, .11)], ['altis', 61.6, 66.4, pi / 2, (.55, .55, .54)]]
 
 # ============ 圍籬、指標建築 ============
 TC, TY0, TY1, RI, RO = -25.2, 137.3, 204.8, 24.8, 33.0                           # 跑道中軸、兩端圓心、內外半徑
-FENCE = [(8.4, 108.0), (8.4, 204.0), (7.4, 214.5), (1.6, 228.0), (-8.1, 237.0), (-19.6, 240.2), (-30.8, 240.2), (-42.3, 237.0), (-52.0, 228.0), (-58.4, 214.5), (-62.0, 203.0), (-62.0, 104.0)]
+FENCE = [(9.7, 219.1), (6.9, 223.0), (1.6, 228.0), (-8.1, 237.0), (-19.6, 240.2), (-30.8, 240.2), (-42.3, 237.0), (-52.0, 228.0), (-59.6, 214.5), (-62.0, 203.0), (-62.0, 104.0)]
 def field_fence(M):
     """操場周圍的白色鋼管矮欄杆（「操場空拍2」）"""
     q = Q(); P = FENCE
@@ -722,7 +582,7 @@ def south_city(M):
                     if e == 0 and i % 2 == 0: M.box('white_clean', x_ + .4, x_ + wx - .4, -1.0, 0, z - .5, z + .35, 'b')
         M.X = Matrix()
         if crown: M.stack('ward_grey', [(off(P, -2), h + 1), (off(P, -2), h + 4), (off(P, -4.5), h + 7)])
-        else: M.box(m, x - 2.5, x + 2.5, y - 2.5, y + 2.5, h, h + 3.2)
+        else: M.box(m, x - 2.5, x + 2.5, y - 2.5, y + 2.5, h, h + 3.2, 'd')
     for i in range(11): tw(-196 + i * 13.6 + R(-2, 2), 318 + (i % 3) * 17 + i * 3.0, 11.5, 12, R(38, 54) - abs(i - 5) * 1.2, ('ward_grey', 'csu_light', 'white_wall')[i % 3], True)
     for x, y, w, d, h, m in ((-34, 268, 34, 15, 23, 'brick_bldg'), (-20, 276, 13, 12, 30, 'brick_bldg'), (-6, 262, 18, 13, 16, 'white_wall'), (12, 258, 15, 13, 17, 'white_wall'), (28, 262, 14, 12, 13, 'beige'), (-66, 262, 22, 12, 12, 'white_wall'), (-88, 268, 18, 12, 14, 'white_wall'), (44, 256, 15, 14, 16, 'concrete'), (62, 252, 16, 12, 15, 'white_wall')): tw(x, y, w, d, h, m, False)
     M.lift = 0
@@ -735,9 +595,9 @@ def oval(r0, r1, z, m, M, k=36):
     for i in range(len(A)): j = (i + 1) % len(A); M.face(m, [(*A[i], z), (*B[i], z), (*B[j], z), (*A[j], z)] if r0 > 0 else [(TC, A[i][1], z), (*B[i], z), (*B[j], z), (TC, A[j][1], z)])
 def grounds(M, sheet, line, arc):
     """球場與田徑場地面（在 Ground 網格內）。line(折線, 寬, 材質, z)"""
-    sheet(M, 'asphalt', -18.2, -7.0, 47.0, 60.0, .024); hx0, hx1, hy0, hy1 = -11.6, -7.6, 48.6, 53.6; line([(hx0, hy0), (hx1, hy0), (hx1, hy1), (hx0, hy1), (hx0, hy0 - .05)], .12, 'paint_yellow', .040); [line([(hx0, y), (hx1, y)], .10, 'paint_yellow', .043) for y in [hy0 + .5 * i for i in range(1, 10)]]      # 門廊右前方的黃色禁停網線
+    sheet(M, 'asphalt', -18.2 + GX, -7.0, 47.0, 60.0, .024); hx0, hx1, hy0, hy1 = -11.6 + GX, -7.6 + GX, 48.6, 53.6; line([(hx0, hy0), (hx1, hy0), (hx1, hy1), (hx0, hy1), (hx0, hy0 - .05)], .12, 'paint_yellow', .040); [line([(hx0, y), (hx1, y)], .10, 'paint_yellow', .043) for y in [hy0 + .5 * i for i in range(1, 10)]]      # 門廊右前方的黃色禁停網線
     Z = .055
-    sheet(M, 'asphalt', 5.7, 9.8, 60, 104, .016); sheet(M, 'wall_grey', 9.8, 13.6, 66, 120, .018); sheet(M, 'asphalt', 8.7, 13.4, 104, 236, .022); sheet(M, 'concrete', 23.4, 46, 81.4, 98.3, .020); sheet(M, 'asphalt', 54.1, 78.1, 59.2, 71.6, .020); [line([(x, 63.8), (x, 69.2)], .10, 'paint_white', .034) for x in (59.9, 63.0, 66.3, 69.6, 72.7)]; sheet(M, 'court_red', -60.4, 5.5, 70.4, 101.0, .03)
+    sheet(M, 'wall_grey', 9.8, 13.6, 66, 106.4, .018); sheet(M, 'wall_grey', 22.2, 46, 81.4, 98.4, .030); sheet(M, 'court_red', -60.4, 5.5, 70.4, 101.0, .03)
     sheet(M, 'court_teal', -6.85, 2.15, 76.7, 94.7, .045); vx, vy = -2.35, 85.7      # 排球場 9 x 18，球網東西向
     line([(vx - 4.5, vy - 9), (vx + 4.5, vy - 9), (vx + 4.5, vy + 9), (vx - 4.5, vy + 9), (vx - 4.5, vy - 9.025)], .085, 'paint_white', Z); [line([(vx - 4.5, vy + d), (vx + 4.5, vy + d)], .085, 'paint_white', Z + .003) for d in (-3, 0, 3)]
     for x0 in BB:
@@ -748,11 +608,11 @@ def grounds(M, sheet, line, arc):
             t = math.degrees(math.asin(1.4 / 6.6)); line([(cx + 6.45, y)] + arc(cx, y + s * 1.575, 6.6, 0 if s > 0 else 360, 180, 30)[1:-1] + [(cx - 6.45, y)], .085, 'paint_white', Z + .009)
     sheet(M, 'court_sea', -60.4, 5.5, 101.0, 131, .03)
     oval(RI, RO, .050, 'court_clay', M); oval(0, RI, .044, 'grass_field', M)
-    for k in range(7): r = RI + .06 + k * 1.22; oval(r, r + .05, .058, 'paint_white', M)
+    for k in range(8): r = RI + .06 + k * 1.22; oval(r, r + .05, .058, 'paint_white', M)
     oval(RO - .08, RO + .06, .070, 'concrete', M)
     for x, y in ((TC + RI + 3.7, TY1 - 4), (TC - RI - 3.7, TY0 + 4)):                # 起跑線、分道號
-        line([(x - 3.7, y), (x + 3.8, y)], .085, 'paint_white', .062)
-        for k in range(6): St.text(M, 'paint_white', str(k + 1), .7, Matrix.Translation((TC + (1 if x > TC else -1) * (RI + .67 + k * 1.22), y + (.75 if x > TC else -.75), .062)) @ Matrix.Rotation(pi if x > TC else 0, 4, 'Z'))
+        line([(x - (3.7 if x > TC else 4.95), y), (x + (4.95 if x > TC else 3.8), y)], .085, 'paint_white', .062)
+        for k in range(7): St.text(M, 'paint_white', str(k + 1), .7, Matrix.Translation((TC + (1 if x > TC else -1) * (RI + .67 + k * 1.22), y + (.75 if x > TC else -.75), .062)) @ Matrix.Rotation(pi if x > TC else 0, 4, 'Z'))
     xa, xb, ya, yb = TC - 21.6, TC + 21.6, 192.4, 216.4; w = lambda y: math.sqrt(max(0, RI ** 2 - max(0, y - TY1) ** 2)) - .5; Ys = [ya - .9 + i * (TY1 + RI - .8 - ya + .9) / 26 for i in range(27)]      # 操場南端：黃色手球場與青綠色緩衝區
     for a, b in zip(Ys, Ys[1:]): M.face('court_teal', [(TC - w(a), a, .049), (TC + w(a), a, .049), (TC + w(b), b, .049), (TC - w(b), b, .049)])
     sheet(M, 'court_yellow', xa, xb, ya, yb, .054); ym = (ya + yb) / 2; xa, xb, ya, yb = TC - 20, TC + 20, ym - 10, ym + 10; line([(xa, ya), (xb, ya), (xb, yb), (xa, yb), (xa, ya - .03)], .085, 'paint_white', .062); line([(TC, ya), (TC, yb)], .085, 'paint_white', .065)
@@ -771,30 +631,28 @@ def patches(M):
 # ============ 輸出與擺放 ============
 FLOORS = []                                                                      # 走得上去的地坪：[x0, x1, y0, y1, 北/東端高, 南/西端高, 坡向]
 def build():
-    g = FL; lods('Building_Gym', gym, 'Buildings', .012, lift=g); lods('Gym_Porch', porch, 'Buildings', .010, lift=g); lods('Gym_Annex', annex, 'Buildings', .010, lift=g); lods('Gym_Ramp', ramp, 'Buildings', .006, lift=g); lods('Gym_Hall', hall, 'Buildings', 0, lift=g); lods('Hall_Props', hall_props, 'Props', .004, lift=g)
-    c = CL; lods('Campus_L', campus_l, 'Buildings', .010, lift=c); lods('Campus_Row', campus_row, 'Buildings', 0, lift=c); lods('Campus_West', campus_west, 'Buildings', 0, lift=c); lods('Campus_South', campus_south, 'Buildings', 0, lift=c); lods('Pergola', pergola, 'Props', 0, lift=CL)
+    g = FL; lods('Building_Gym', moved(gym), 'Buildings', .012, lift=g); lods('Gym_Porch', moved(porch), 'Buildings', .010, lift=g); lods('Gym_Annex', moved(annex), 'Buildings', .010, lift=g); lods('Gym_Ramp', moved(ramp), 'Buildings', .006, lift=g); lods('Gym_Hall', moved(hall), 'Buildings', 0, lift=g); lods('Hall_Props', moved(hall_props), 'Props', .004, lift=g)
+    c = CL; lods('Campus_West', campus_west, 'Buildings', 0, lift=c);
     lods('Field_Fence', field_fence, 'Surroundings', 0, lift=Tn.H)
     for n, f, h in (('Landmark_South', south_city, 0),): random.seed(6); M = Mesh(n, 'Surroundings', h); f(M); M.X = Matrix(); M.done()
     for n, f, b in (('NetPost', netpost, .003), ('HandGoal', goal, 0), ('RedChair', chair, 0), ('PingPong', pingpong, .003), ('HoopPad', hoop_pad, .004), ('VolleyPost', vpost, .004), ('VolleyNet', vnet, 0), ('CourtLamp', flood, .004), ('CourtBench', bench, .012), ('Tent', tent, 0)): proto(n, f, b)
     walls()
 def walls():
-    s = St.solid; t = .35; s(X0, XF, Y0, Y0 + t); s(X0, XF, Y1 - t, Y1); s(X0, X0 + t, Y0, Y1); s(-24.35, XF, Y0, PY0 + .1); s(-24.35, XF, PY1 - .1, Y1)
+    s = lambda a, b, c, d: St.solid(a + GX, b + GX, c, d); t = .35; s(X0, XF, Y0, Y0 + t); s(X0, XF, Y1 - t, Y1); s(X0, X0 + t, Y0, Y1); s(-24.35, XF, Y0, PY0 + .1); s(-24.35, XF, PY1 - .1, Y1)
     s(-24.35, -24.1, PY0, 40.2); s(-24.35, -24.1, 44.8, PY1); s(-19.5, -19.3, PY0, DOOR[0]); s(-19.5, -19.3, DOOR[1], PY1)
     s(PX - .95, PX, PY0, PY0 + .95); s(PX - .95, PX, PY1 - .95, PY1); s(-18, -12.4, 27, 33); s(-18, -11.3, 33, PY0 + .02); s(-16.35, -16.1, PY1 + .15, 55.2)
     for y0, y1 in ((HY0, CY - SW), (CY + SW, HY1)): s(HX0, SX, y0, y1)
     for x in COLS:
         for y in (HY0 + GD - .45, HY1 - GD + .45): s(x - .32, x + .32, y - .3, y + .3)
+    for d in (-2.0, 2.0): s(XF - SAW - d - .12, XF - SAW - d + .12, Y1 + 1.76, Y1 + 2.0)      # 南側雨遮的柱
+    s = St.solid
     for a, b in zip(FENCE, FENCE[1:]):                                           # 斜的圍籬切成小段軸向盒
         n = 1 if a[0] == b[0] else max(1, round(math.dist(a, b) / 1.3))
         for i in range(n): (u, v), (p, q) = [(mix(a[0], b[0], t), mix(a[1], b[1], t)) for t in (i / n, (i + 1) / n)]; s(min(u, p) - .15, max(u, p) + .15, min(v, q) - .15, max(v, q) + .15)
-    for r in (NW_, SW_, (22.3, 32.0, 110.0, 118.4), (20.8, 22.3, 102.0, 118.4), (17.6, 20.8, 117.1, 118.4), *[(17.75, 18.25, y - .25, y + .25) for y in PORT], AL_, (80, 95, 77.4, 114.6), (98, 121.5, 78, 93.4)): s(*r)
-    for a, b in ROWS: s(a, b, 59.4, 71.4)
-    for d in (-2.0, 2.0): s(XF - SAW - d - .12, XF - SAW - d + .12, Y1 + 1.76, Y1 + 2.0)      # 南側雨遮的柱
-    for x in (BAR[0] + .35, (BAR[0] + BAR[1]) / 2, BAR[1] - .35): [s(x - .28, x + .28, y - .28, y + .28) for y in rib_w(4, BAR[2], BAR[3])]
-    f = lambda *a: FLOORS.append([round(v, 3) for v in a]); f(HX0, HX1, HY0, HY1, FL, FL, 0); f(HX1, -14.0, PY0, PY1, FL, FL, 0); f(-14.0, -11.6, PY0, PY1, FL, FL - 1.32, 0); f(HX0, SX, HY0, HY1, FL + SH, FL + SH, 0)
+    for r in ((80, 95, 77.4, 114.6), (98, 121.5, 78, 93.4)): s(*r)
+    f = lambda a, b, *r: FLOORS.append([round(v, 3) for v in (a + GX, b + GX, *r)]); f(HX0, HX1, HY0, HY1, FL, FL, 0); f(HX1, -14.0, PY0, PY1, FL, FL, 0); f(-14.0, -11.6, PY0, PY1, FL, FL - 1.32, 0); f(HX0, SX, HY0, HY1, FL + SH, FL + SH, 0)
     for u in (CY - SW + .1, CY + SW - 1.4): f(SX, SX + 1.70, u, u + 1.3, FL + SH, FL + .1, 0)
-    f(DX, 22.3, *DY, CL + DZ, CL + DZ, 0); [f(DX - i * .42, DX - (i - 1) * .42, *DY, CL + DZ - i * .25, CL + DZ - i * .25, 0) for i in range(1, NS)]; [s(DX - 2.6, 17.55, *v) for v in ((DY[0] - .28, DY[0]), (DY[1] + .05, DY[1] + .32))]
-    f(XF, -16.2, PY1 - .1, PY1 + 1.45, FL, FL, 1); f(XF, -16.2, PY1 + 1.45, 55.2, FL, Tn.H(-16.5, 55.2), 1)
+    f(XF, -16.2, PY1 - .1, PY1 + 1.45, FL, FL, 1); f(XF, -16.2, PY1 + 1.45, 55.2, FL, Tn.H(-16.5 + GX, 55.2), 1)
 def place(tree):
     """實例擺放。tree(名稱, x, y, 縮放, 離地)"""
     rnd = random.Random(40); random.seed(40)
@@ -805,19 +663,17 @@ def place(tree):
     for x, y in ((6.6, 71.5), (6.6, 100.5), (-25.8, 101.6), (-60.9, 86.0)): put('CourtLamp', x, y, .02, rnd.uniform(0, 6)); St.solid(x - .15, x + .15, y - .15, y + .15)
     for x in (-13, -17.5, -31, -36, -48.5, -53): put('CourtBench', x, 68.6, .0); St.solid(x - .92, x + .92, 68.36, 68.84)
     # 室內
-    for cx, cy in NETS: put('NetPost', cx, cy + 3.10, 0, 0, 1, FL); put('NetPost', cx, cy - 3.10, 0, pi, 1, FL); St.solid(cx - .05, cx + .05, cy - 3.1, cy + 3.1); [St.solid(cx - .3, cx + .3, *sorted((cy + s * 3.0, cy + s * 4.0))) for s in (-1, 1)]
-    put('HandGoal', SX + 1.35, CY + .6, 0, -pi / 2, 1, FL); St.solid(SX + .3, SX + 1.45, CY - 1, CY + 2.2)
-    for x, y, r in ((-41.5, 53.9, .3), (-34.2, 53.6, -.4), (-47.9, 54.3, .1), (-46.9, 54.4, -.2), (-29.0, 53.8, .5)): put('RedChair', x, y, 0, pi + r, 1, FL); St.solid(x - .3, x + .3, y - .3, y + .3)
-    for x in (-49.6, -42.0, -35.0): put('PingPong', x, 29.6, 0, 0, 1, FL); St.solid(x - 1.4, x + 1.4, 28.8, 30.4)
-    for i in range(16): t = i / 15; x, y = (mix(-12.0, -12.0, t), mix(37.1, 34.6, t * 1.0)) if i < 6 else (mix(-12.3, -17.4, (i - 6) / 9), rnd.uniform(33.8, 36.6)); put(f'Shrub_{i % 3}', x, y, .5, rnd.uniform(0, 6), (rnd.uniform(.62, .8), rnd.uniform(.62, .8), .95), FL)
+    for cx, cy in [(a + GX, b) for a, b in NETS]: put('NetPost', cx, cy + 3.10, 0, 0, 1, FL); put('NetPost', cx, cy - 3.10, 0, pi, 1, FL); St.solid(cx - .05, cx + .05, cy - 3.1, cy + 3.1); [St.solid(cx - .3, cx + .3, *sorted((cy + s * 3.0, cy + s * 4.0))) for s in (-1, 1)]
+    put('HandGoal', SX + GX + 1.35, CY + .6, 0, -pi / 2, 1, FL); St.solid(SX + GX + .3, SX + GX + 1.45, CY - 1, CY + 2.2)
+    for x, y, r in ((-41.5, 53.9, .3), (-34.2, 53.6, -.4), (-47.9, 54.3, .1), (-46.9, 54.4, -.2), (-29.0, 53.8, .5)): x += GX; put('RedChair', x, y, 0, pi + r, 1, FL); St.solid(x - .3, x + .3, y - .3, y + .3)
+    for x in (-49.6, -42.0, -35.0): x += GX; put('PingPong', x, 29.6, 0, 0, 1, FL); St.solid(x - 1.4, x + 1.4, 28.8, 30.4)
+    for i in range(16): t = i / 15; x, y = (mix(-12.0, -12.0, t), mix(37.1, 34.6, t * 1.0)) if i < 6 else (mix(-12.3, -17.4, (i - 6) / 9), rnd.uniform(33.8, 36.6)); put(f'Shrub_{i % 3}', x + GX, y, .5, rnd.uniform(0, 6), (rnd.uniform(.62, .8), rnd.uniform(.62, .8), .95), FL)
     # 植栽：球場與活動中心之間的草地、操場東側與南側的成排大樹
     for x, y, s in ((-31, 63.0, .62), (-38, 62.4, .66), (-45.5, 63.4, .70), (-53, 62.6, .66), (-61, 63.5, .8)): tree(f'Rain_{int(-x) % 2}', x, y, s)
     for i in range(26): tree(f'Rain_{i % 2}', -66.6 + rnd.uniform(-1.6, .4), 71 + i * 6.5, rnd.uniform(.85, 1.12))
     for i in range(12): tree(f'Rain_{i % 2}', -58 + i * 5.9, 246 + rnd.uniform(-1, 3) - (9 if i in (0, 11) else 4 if i in (1, 10) else 0), rnd.uniform(.6, .85))
-    W = [(50, 78), (58, 80), (67, 77), (75, 82), (52, 88), (62, 90), (72, 92), (50, 99), (59, 101), (68, 104), (76, 108), (50, 112), (60, 115), (70, 118), (28, 124.5), (40, 125.5), (52, 124), (64, 126), (77, 124), (90, 122), (16.5, 128), (18, 141), (22, 151.5), (34, 152), (46, 152.5), (58, 151.5), (70, 153), (84, 152), (98, 151), (14.8, 178), (15.6, 190), (15, 203), (28, 210), (44, 212), (58, 190), (70, 186), (84, 188), (98, 190), (58, 206), (74, 204), (90, 206), (106, 170), (110, 136), (110, 152), (128, 184), (125, 160), (128, 138), (124, 122)]
+    W = [(50, 78), (58, 80), (67, 77), (75, 82), (52, 88), (62, 90), (72, 92), (50, 99), (59, 101), (68, 104), (76, 108), (50, 112), (60, 115), (70, 118), (28, 124.5), (40, 125.5), (52, 124), (64, 126), (77, 124), (90, 122), (46, 150.0), (58, 151.5), (70, 153), (84, 152), (98, 151), (28, 210), (44, 212), (58, 190), (70, 186), (84, 188), (98, 190), (58, 206), (74, 204), (90, 206), (106, 170), (110, 136), (110, 152), (128, 184), (125, 160), (128, 138), (124, 122)]
     for i, (x, y) in enumerate(W): tree(f'Rain_{i % 2}', x + rnd.uniform(-.6, .6), y + rnd.uniform(-.6, .6), rnd.uniform(.55, .8))
-    for x, y in ((12.2, 121.6), (16.0, 122.8)): tree('Rain_1', x, y, .42)
-    for i in range(11): x, y = 7.05 + (i % 2) * .5, 71.6 + i * .95; put(f'Shrub_{i % 3}', x - 1.0, y, .02, rnd.uniform(0, 6), .8)
     put('Tent', -25.4, 64.6, .0, .1); [St.solid(-25.4 + a * 1.8 - .1, -25.4 + a * 1.8 + .1, 64.6 + b * 1.8 - .1, 64.6 + b * 1.8 + .1) for a in (-1, 1) for b in (-1, 1)]
     for x, y in ((-21.5, 60.8), (-41.6, 60.6)): put('Palm_0', x, y, 0, 1.1, 1.05)
     put('LampPost', -9.9, 33.4, 0, pi / 2); St.solid(-10.05, -9.75, 33.25, 33.55)

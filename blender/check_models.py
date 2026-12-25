@@ -10,11 +10,12 @@ def glb(p): b = open(p, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; retu
 def entry(n): return TY.get(n) or next((v for k, v in TY.items() if '*' in k and fnmatch.fnmatchcase(n, k)), None)
 # ---------- 1. 面數：讀網頁實際載入的檔案 ----------
 tri = {}
-for f in ('base', 'detail', 'vehicles'):
+for f in ('base', 'detail', 'detail2', 'vehicles', 'props', 'birds'):
     j, _ = glb(f'{R}/web/public/models/{f}.glb')
     for nd in j['nodes']:
         if 'mesh' not in nd: continue
         a = re.fullmatch(r'(?:I_)?(.+?)(?:__L(\d))?', nd['name']); t = tri.setdefault(a[1], [0, 0, 0]); t[int(a[2] or 0)] += sum(j['accessors'][p.get('indices', p['attributes']['POSITION'])]['count'] // 3 for p in j['meshes'][nd['mesh']]['primitives'])
+for c in json.load(open(f'{R}/web/public/models/scene.json', encoding='utf8'))['cloths']: tri['Cloth_' + c['kind']] = [c['nx'] * c['ny'] * 2, 0, 0]      # 旗面由網頁端產生
 rows = []
 for n, t in sorted(tri.items(), key=lambda x: -x[1][0]):
     e = entry(n)
@@ -32,18 +33,18 @@ if ALL:
 src = open(R + '/web/src/materials.js', encoding='utf8').read(); src = src[src.index('const SURFACE'):]; src = src[:src.index('\n];')]
 SURF = [(re.compile(a), [float(v) for v in b.split(',')]) for a, b in re.findall(r'\[/(.+?)/, ([\d., ]+)\]', src)]; assert len(SURF) > 5, 'materials.js 的 SURFACE 表格式變了'
 def surf(n): return next((v for r, v in SURF if r.search(n)), None)
-pal = {}; used = {}
+pal = {}; used = {}; NP = 256                                                                # 色票寬度，同 lib_mesh.py 的 NPAL
 for f, key in (('scene', 'flat'), ('vehicles', 'veh')):
     j = json.load(open(f'{R}/web/public/models/{f}.json', encoding='utf8')); pal[key] = dict(zip(j['paletteNames'], j['palette']))
 if os.path.exists(H + '/build/detail.glb'):                                      # 未壓縮的中間檔才讀得到 UV
-    for f, key in (('base', 'flat'), ('detail', 'flat'), ('vehicles', 'veh')):
+    for f, key in (('base', 'flat'), ('detail', 'flat'), ('detail2', 'flat'), ('vehicles', 'veh')):
         j, b = glb(f'{H}/build/{f}.glb'); names = list(pal[key])
         for nd in j['nodes']:
             if 'mesh' not in nd: continue
             for p in j['meshes'][nd['mesh']]['primitives']:
                 if j['materials'][p['material']]['name'] != key: continue
                 a = j['accessors'][p['attributes']['TEXCOORD_0']]; v = j['bufferViews'][a['bufferView']]; uv = np.frombuffer(b, np.float32, a['count'] * 2, v.get('byteOffset', 0) + a.get('byteOffset', 0))[::2]
-                for i in np.unique((uv * (128 if key == 'flat' else 64)).astype(int)): used.setdefault((key, names[i]), set()).add(re.sub(r'^I_|__L\d$', '', nd['name']))
+                for i in np.unique((uv * (NP if key == 'flat' else 64)).astype(int)): used.setdefault((key, names[i]), set()).add(re.sub(r'^I_|__L\d$', '', nd['name']))
 else: warn.append('blender/build 沒有中間檔，略過「哪些物件用了哪些色票」；先跑 2_build_scene.py')
 for (key, n), who in sorted(used.items()):
     s = surf(n)

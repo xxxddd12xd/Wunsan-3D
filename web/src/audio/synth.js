@@ -58,12 +58,8 @@ export function makeSynth(sr) {
     bulbul: r => { let t = 0; const k = .92 + r() * .2, form = [[[0, 1900], [.4, 2650], [1, 2250]], [[0, 2900], [.5, 2500], [1, 1900]], [[0, 2050], [.6, 2450], [1, 2850]], [[0, 2700], [.3, 3050], [1, 2100]]], first = floor(r() * 4); return call(Array.from({ length: 3 + floor(r() * 3) }, (_, i) => { const d = .09 + r() * .08, n = { t, d, f: form[(first + i * (r() < .5 ? 1 : 2)) % 4].map(([u, f]) => [u, f * k * (.97 + r() * .06)]), g: .7 + r() * .3, h: [.22, .09], fm: [70, .012] }; t += d + .035 + r() * .05; return n; })); },
     // 麻雀：短促的啾聲
     sparrow: r => { let t = 0; const k = .9 + r() * .22; return call(Array.from({ length: 1 + floor(r() * 5) }, () => { const d = .055 + r() * .04, n = { t, d, f: [[0, 3300 * k], [.35, (4700 + r() * 500) * k], [1, 2900 * k]], g: .6 + r() * .4, h: [.3, .12] }; t += d + .14 + r() * .26; return n; })); },
-    // 綠繡眼：細而高的連續鳴叫
-    whiteeye: r => { let t = 0; const k = .92 + r() * .15; return call(Array.from({ length: 4 + floor(r() * 6) }, () => { const d = .07 + r() * .07, a = (3900 + r() * 1100) * k, n = { t, d, f: [[0, a], [.5, a * (1.05 + r() * .15)], [1, a * (.85 + r() * .1)]], g: .5 + r() * .5, h: [.12], am: [115, .4] }; t += d + .03 + r() * .06; return n; })); },
     // 珠頸斑鳩：低沉的「咕咕—咕」
     dove: r => { const k = .94 + r() * .12, n = (t, d, a, b, g, am) => ({ t, d, f: [[0, a * k], [.4, b * k], [1, a * .95 * k]], g, h: [.14, .04], am }); return call([0, 1.75, 3.5].slice(0, 1 + floor(r() * 3)).flatMap(o => [n(o, .2, 470, 540, .6), n(o + .27, .22, 490, 560, .75), n(o + .58, .55, 520, 590, 1, [27, .55])])); },
-    // 五色鳥：敲木魚般的連續單音
-    barbet: r => { let t = 0; const f = 930 + r() * 130; return call(Array.from({ length: 9 + floor(r() * 10) }, (_, i) => { const n = { t, d: .075, f: [[0, f * .94], [.3, f], [1, f * .97]], g: min(1, .4 + i * .15), h: [.1, .05] }; t += i % 5 === 4 ? .2 : .118; return n; })); },
   };
 
   const SOUNDS = {

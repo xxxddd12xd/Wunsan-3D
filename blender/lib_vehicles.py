@@ -79,7 +79,8 @@ class Skin:
         if h[0] is None: h = s.t.find_nearest(p + o * .2)
         n = h[1].copy(); return h[0], (n if n.dot(d) < 0 else -n)
     def patch(s, m, poly, view, off=.004, grid=.09, uv=None):
-        grid *= (1, 1.8, 3.5)[Q()]; b = bmesh.new(); P = [(p[0], p[1]) for p in poly]; area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(P, P[1:] + P[:1])); P = P if area > 0 else P[::-1]
+        # 遠級的格子大，弦離曲面較遠，貼片要墊高一點才不會和底下的面交錯
+        grid *= (1, 1.8, 3.5)[Q()]; off = min(off * (1, 2, 3)[Q()], off + .02); b = bmesh.new(); P = [(p[0], p[1]) for p in poly]; area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(P, P[1:] + P[:1])); P = P if area > 0 else P[::-1]
         b.faces.new([b.verts.new((*p, 0)) for p in P]); lo = [min(p[i] for p in P) for i in (0, 1)]; hi = [max(p[i] for p in P) for i in (0, 1)]
         for i in (0, 1):
             c = math.floor(lo[i] / grid) * grid + grid

@@ -285,7 +285,41 @@ def vert(name, t, w, h, bg, fg, font=HEI, k=.8):
     for i, c in enumerate(t): d.text((w/2, s*(i+.5)), c, font=F(font, int(min(w, s) * k)), fill=fg, anchor='mm')
     im.save(f'{OUT}/{name}.jpg', quality=90)
 vert('sign_visitor', '會客請登記', 128, 640, (248,248,248), (26,40,120), KAI)
-vert('flag_a', '全民國防', 200, 560, (238,150,44), (40,40,96)); vert('flag_b', '友善校園', 200, 560, (52,78,130), (255,230,120))
+# 路燈旗：照「正門-入口」「正門-警衛室」。看不清的字只畫筆畫，人物與狗畫成示意圖案
+def flag(name, paint):
+    W, H = 512, 1464; im = Image.new('RGB', (W * 2, H * 2), (232,230,224)); d = ImageDraw.Draw(im); r = random.Random(name); P = lambda *q: [v * 2 * (W if i % 2 == 0 else H) for i, v in enumerate(q)]
+    def glyph(x, y, s, c, w=9):                                             # 一個字大小的筆畫，x、y 為中心，s 為佔旗寬的比例
+        k = s * W / H
+        for _ in range(3): v = y + r.uniform(-.42, .42) * k; d.line(P(x - s * .4, v, x + s * .4, v), fill=c, width=w)
+        for _ in range(2): u = x + r.uniform(-.34, .34) * s; d.line(P(u, y - k * .44, u + r.uniform(-.1, .1) * s, y + k * .44), fill=c, width=w)
+    paint(im, d, P, glyph, r); navy = (34,40,84); d.polygon(P(0, .815, .25, .835, .5, .842, .75, .835, 1, .815, 1, 1, 0, 1), fill=navy)
+    for i in range(11): glyph(.10 + i * .08, .873, .062, (226,226,232), 5)
+    for i in range(3): x = .38 + i * .12; d.ellipse(P(x - .045, .908 - .0157, x + .045, .908 + .0157), outline=(226,226,232), width=9); glyph(x, .908, .035, (226,226,232), 5)
+    for a, b in ((0, .038), (.945, 1)): d.rectangle(P(0, a, 1, b), fill=(228,227,222))                 # 上下車縫的白色桿套
+    for y in (.040, .943): d.line(P(0, y, 1, y), fill=(176,174,170), width=4)
+    im.resize((W, H), Image.LANCZOS).save(f'{OUT}/{name}.jpg', quality=92)
+def flag_defense(im, d, P, glyph, r):
+    d.polygon(P(0, .04, .80, .04, .90, .10, .80, .165, .45, .19, .28, .235, .22, .27, 0, .27), fill=(178,34,44)); d.ellipse(P(.02, .055, .20, .118), fill=(196,212,226))
+    for x, t in ((.33, '全'), (.64, '民')): d.ellipse(P(x - .155, .135 - .0542, x + .155, .135 + .0542), fill=(238,188,66)); d.text(P(x, .134), t, font=F(HEI, 210), fill=(96,58,30), anchor='mm')
+    d.text(P(.5, .295), '挺', font=F(HEI, 700), fill=(34,36,34), anchor='mm', stroke_width=8, stroke_fill=(34,36,34)); d.text(P(.5, .475), '國防', font=F(HEI, 370), fill=(44,50,112), anchor='mm', stroke_width=6, stroke_fill=(44,50,112))
+    for row, (y, n) in enumerate(((.585, 2), (.635, 4), (.690, 5))):         # 一群揮手的人
+        for i in range(n):
+            x = .5 + (i - (n - 1) / 2) * .165 + r.uniform(-.02, .02); c = r.choice(((206,70,72),(236,170,150),(240,196,120),(88,96,120),(224,120,120),(196,214,200))); d.ellipse(P(x - .085, y + .012, x + .085, y + .085), fill=c); d.ellipse(P(x - .055, y - .020, x + .055, y + .020), fill=(238,196,166)); d.chord(P(x - .058, y - .023, x + .058, y + .016), 180, 360, fill=r.choice(((58,42,38),(96,58,40),(208,170,70)))); [d.ellipse(P(x + s * .022 - .007, y + .002, x + s * .022 + .007, y + .007), fill=(40,30,30)) for s in (-1, 1)]
+    for i in range(9): glyph(.30 + i * .05, .795, .038, (120,118,116), 3)
+def flag_rabies(im, d, P, glyph, r):
+    a = np.linspace(0, 1, im.height)[:, None, None] ** 1.2; im.paste(Image.fromarray((np.array([[[214,92,58]]]) * (1 - a) + np.array([[[246,190,40]]]) * a).repeat(im.width, 1).astype('uint8')))
+    d.rectangle(P(0, .04, 1, .062), fill=(188,36,40))
+    for k, y in enumerate((.085, .255, .420)):                              # 三格示意圖：狗，下方黑底白字
+        d.rectangle(P(.07, y, .49, y + .098), fill=(240,240,236)); d.rectangle(P(.07, y + .098, .49, y + .140), fill=(38,34,36)); u, v = .27, y + .056; ink = (44,40,42)
+        d.ellipse(P(u - .10, v - .012, u + .09, v + .013), fill=ink); d.ellipse(P(u + .06, v - .030, u + .14, v - .004), fill=ink); [d.line(P(u + q, v, u + q + (.02 if k == 1 else -.01), v + .034), fill=ink, width=13) for q in (-.08, -.05, .04, .07)]; d.line(P(u - .09, v - .004, u - .14, v - .024), fill=ink, width=10)
+        for i in range(3): d.rectangle(P(.115 + i * .12, y + .106, .205 + i * .12, y + .132), fill=(236,236,232)); glyph(.16 + i * .12, y + .119, .06, (50,46,48), 5)
+    for i in range(12): glyph(.575, .085 + i * .036, .062, (252,226,170), 6)
+    for i in range(5): y = .100 + i * .054; d.rectangle(P(.69, y - .025, .92, y + .025), fill=(222,228,238)); glyph(.805, y, .15, (56,66,126), 11)
+    d.text(P(.80, .435), '3', font=F(HEI, 330), fill=(204,54,34), anchor='mm', stroke_width=12, stroke_fill=(250,220,120))
+    for i in range(2): y = .545 + i * .062; d.rectangle(P(.69, y - .028, .92, y + .028), fill=(222,228,238)); glyph(.805, y, .16, (56,66,126), 11)
+    d.polygon(P(.42, .60, .60, .60, .66, .79, .46, .79), fill=(92,100,124)); d.polygon(P(.74, .62, .92, .62, .84, .79, .66, .79), fill=(112,112,140)); d.ellipse(P(.40, .775, .68, .822), fill=(132,52,40)); d.ellipse(P(.62, .775, .90, .822), fill=(132,52,40))      # 大人的腿與腳邊的狗
+    d.ellipse(P(.12, .735, .36, .790), fill=(150,88,44)); d.ellipse(P(.10, .700, .24, .748), fill=(166,98,50)); [d.polygon(P(x, .690, x + .05, .712, x - .01, .722), fill=(116,62,34)) for x in (.12, .20)]
+flag('flag_a', flag_defense); flag('flag_b', flag_rabies)
 im = Image.new('RGB', (256, 320), (246,246,246)); d = ImageDraw.Draw(im); d.ellipse([48,16,208,176], outline=(214,24,36), width=20); d.rectangle([84,88,172,106], fill=(30,30,30)); d.line([74,42,182,150], fill=(214,24,36), width=18)
 d.rectangle([0,200,256,320], fill=(214,24,36)); d.text((128,260), '全面禁菸', font=F(HEI, 56), fill='white', anchor='mm'); im.save(f'{OUT}/nosmoke.jpg', quality=90)
 # 圍牆海報 (抽象榜單與照片)
@@ -329,7 +363,7 @@ def outline(ch, S=320, pad=40, font=KAI):
         h = len(L)//2; L = dp(L[:h+1], .45)[:-1] + dp(L[h:] + L[:1], .45)[:-1]
         out.append([(round((x-pad)/S - .5, 4), round(.5 - (y-pad)/S, 4)) for x, y in L])
     return {'adv': f.getlength(ch) / S, 'loops': out}
-G = {c: outline(c) for c in dict.fromkeys('高雄市立文山高級中學縣長楊秋興題高雄市鳳山區文衡路51號生活動心')}
+G = {c: outline(c) for c in dict.fromkeys('高雄市立文山高級中學縣長楊秋興題高雄市鳳山區文衡路51號生活動心圖書資訊大樓館')}
 G.update({'H' + c: outline(c, font=HEI) for c in '公園路慢'})      # 路面標字用黑體
 json.dump(G, open(f'{OUT}/glyphs.json', 'w', encoding='utf8'), ensure_ascii=False)
 print(len(G), 'glyphs', sum(len(l) for g in G.values() for l in g['loops']), 'pts')

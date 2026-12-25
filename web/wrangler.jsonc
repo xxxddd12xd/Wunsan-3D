@@ -1,0 +1,6 @@
+// Cloudflare Workers 靜態網站設定。name 必須與後台的 Worker 名稱相同，否則自動部署會失敗
+{
+  "name": "solitary-silence-d3ef",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

@@ -45,6 +45,7 @@
 | `web/tools/terrain-test.mjs`、`traffic-test.mjs`、`audio-test.mjs` | 地形、交通與音效測試（`npm test`，會先跑模型規範檢查，不需瀏覽器） |
 | `web/tools/sound.html` | 音效試聽頁（`npm run sounds`） |
 | `web/dist/` | 建置結果，整個上傳到靜態網站空間即可（單檔都小於 25 MB） |
+| `web/wrangler.jsonc` | Cloudflare Workers 部署設定；後台連上 GitHub 後，推送到 `main` 會自動建置並部署（根目錄 `web`、建置指令 `npm run build`、單檔上限 25 MiB） |
 
 ## 修改後重新產生
 

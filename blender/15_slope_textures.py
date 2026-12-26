@@ -1,6 +1,6 @@
 """圖書資訊大樓前往高年級大樓坡道的貼圖。用法: python 15_slope_textures.py
 顏色取樣自「操場旁柏油路」「高年級大樓1～3」「排球場」；圖案重新繪製，照片本身不進貼圖
-輸出 textures/wall_stain（跑道旁斑駁的擋土牆，5.12 x 2.56 m，上緣就是牆頂）、tile_tower（圓塔樓外牆小磚）、tile_plaza（廣場白磚）、tile_rose（廣場的粉紅／深灰磚）、
+輸出 textures/wall_stain（跑道旁斑駁的擋土牆，5.12 x 2.56 m，上緣就是牆頂）、tile_tower（圓塔樓外牆小磚）、tile_plaza（廣場白磚）、tile_rose（廣場的粉紅／深灰磚）、tile_brown（圓筒、簷帶與門廊的褐色小磚）、
 decals_slope（塗鴉、落葉泥沙）、sign_d 與 slope_signs.json"""
 import json, math, os, random
 import numpy as np
@@ -77,3 +77,4 @@ D.polygon([((x + a) * S, (y + b) * S) for a, b in ((0, 112), (40, 84), (110, 74)
 x, y = cell('lintel', 0, 830, 700, 76, (92, 34, 34)); [box(x + 60 + i * 84, y + 16, x + 118 + i * 84, y + 60, (196, 150, 122), 8) or [box(x + 66 + i * 84 + random.randint(0, 20), y + 22 + r * 12, x + 90 + i * 84 + random.randint(0, 22), y + 26 + r * 12, (92, 34, 34)) for r in range(3)] for i in range(7)]          # 橫匾七個字看不清，只畫字塊
 x, y = cell('poster_t', 720, 830, 120, 180, (232, 236, 238)); box(x + 8, y + 8, x + 112, y + 60, (70, 160, 200)); [box(x + 12, y + 74 + r * 14, x + random.uniform(60, 108), y + 80 + r * 14, (130, 140, 150), 1) for r in range(7)]
 sheet.resize((N, N), Image.LANCZOS).save(f'{OUT}/sign_d.jpg', quality=93); json.dump(UV, open(f'{OUT}/slope_signs.json', 'w'))
+tiles('tile_brown', 1024, 20, 40, (134, 108, 90), (96, 82, 72), .045, .08)                    # 2 m 見方：10 x 5 公分；顏色取樣自「高年級大樓3」左上的水塔與「操場後方小門」的簷帶

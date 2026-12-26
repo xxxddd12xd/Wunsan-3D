@@ -35,7 +35,7 @@ export function wav(b) {
 }
 
 const [cfg, veh] = await Promise.all([json('/models/scene.json'), json('/models/vehicles.json')]); specs = veh.models;
-site = { trees: Object.entries(cfg.instances).filter(([n]) => /^(Rain|Terminalia)/.test(n)).flatMap(([, l]) => l.map(i => [i[0], i[1]])), walls: [[-104, -20, -150, -84], [17, 114, 26, 43], ...cfg.solids].filter(([a, b, c, d]) => Math.min(b - a, d - c) > 6).map(s => [...s, 14]), aircons: cfg.instances.Aircon.map(a => a.slice(0, 3)) };
+site = { trees: Object.entries(cfg.instances).filter(([n]) => /^(Rain|Terminalia)/.test(n)).flatMap(([, l]) => l.map(i => [i[0], i[1]])), walls: [[-104, -20, -150, -84], [17, 114, 26, 43], ...cfg.solids].filter(([a, b, c, d]) => Math.min(b - a, d - c) > 6).map(s => [...s.slice(0, 4), 14]), aircons: cfg.instances.Aircon.map(a => a.slice(0, 3)) };
 buf = await loadSounds(new OfflineAudioContext(1, 1, SR), '/audio/'); $('msg').textContent = '點一下播放；循環的聲音再點一次停止。';
 let ctx; const live = new Map();
 for (const [group, items] of Object.entries(NAMES)) {

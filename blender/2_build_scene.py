@@ -4,7 +4,7 @@
 配置由空拍圖換算：以標準籃球場 28x15m 校正，約 0.24 m/px"""
 import sys, os, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy; bpy.ops.wm.read_factory_settings(use_empty=True)
-from lib_mesh import *; import lib_mesh; from lib_plants import make_plants; import lib_street as St, lib_campus as Cp, lib_school as Sc; import lib_east as Ea; import lib_road as Rd, lib_junior as Jr, lib_class as Cl, lib_row as Rw, lib_wires as Wr, lib_far as Fr, lib_hospital as Hp, lib_corner as Cn, lib_slope as Sl
+from lib_mesh import *; import lib_mesh; from lib_plants import make_plants; import lib_street as St, lib_campus as Cp, lib_school as Sc; import lib_east as Ea; import lib_road as Rd, lib_junior as Jr, lib_class as Cl, lib_row as Rw, lib_banyan as By, lib_ramp as Rp, lib_wires as Wr, lib_far as Fr, lib_hospital as Hp, lib_corner as Cn, lib_slope as Sl, lib_backgate as Bg, lib_court as Ct, lib_entry as En
 T0=time.time(); scn=bpy.context.scene; load_font()
 
 # ============ 材質 ============  scale = 每公尺重複次數
@@ -21,7 +21,7 @@ for n,c,r,m in (('gold',(.72,.42,.06),.34,.85),('bronze',(.25,.14,.04),.45,.6),(
     ('paint_white',(.70,.70,.68),.75,0),('paint_yellow',(.66,.44,.07),.75,0),('paint_red',(.48,.09,.08),.75,0),('paint_green',(.13,.33,.28),.85,0),('paint_teal',(.085,.36,.42),.85,0),('paint_blue',(.045,.16,.42),.75,0),('court_green',(.10,.24,.12),.8,0),('court_blue',(.10,.24,.33),.8,0),('court_red',(.37,.080,.050),.85,0),('court_teal',(.012,.150,.165),.8,0),('court_sea',(.055,.140,.150),.85,0),('court_clay',(.36,.038,.030),.88,0),('court_yellow',(.42,.27,.105),.85,0),
     ('curtain',(.62,.62,.56),.95,0),('leaf_stem',(.16,.22,.08),.7,0),('win_dark',(.045,.06,.068),.06,0),('win_lit',(.05,.066,.072),.06,0),('lamp',(.9,.88,.8),.3,0),('paper',(.78,.77,.72),.8,0),('roof_red',(.30,.17,.15),.75,0),('green_box',(.06,.20,.11),.5,0)): mat(n,color=c,rough=r,metal=m)
 mat('glass',color=(.10,.14,.15),rough=.04,alpha=.32)
-St.materials(); Ea.materials(); Cp.materials(); Rd.materials(); Jr.materials(); Cl.materials(); Rw.materials(); Fr.materials(); Hp.materials(); Cn.materials(); Sl.materials(); make_flat(); Q=lambda:S.Q
+St.materials(); Ea.materials(); Cp.materials(); Rd.materials(); Jr.materials(); Cl.materials(); Rw.materials(); Fr.materials(); Hp.materials(); Cn.materials(); Sl.materials(); Bg.materials(); Ct.materials(); En.materials(); By.materials(); make_flat(); Q=lambda:S.Q
 def gz(y): return 0                      # 平面設計圖的地面；實際高低由 lib_terrain.H 疊上去（Mesh 的 lift、put 自動貼地）
 G0=Tn.GATE; LV={k:v-(.15 if k=='main' else 0 if k in ('garage','white','ward') else .9) for k,v in Tn.LEVEL.items()}      # 校門地坪、各棟建築的 ±0
 
@@ -360,7 +360,7 @@ def planter(P,h=.55):
 planter([(14.4,.6)]+arc(16.2,-1.6,1.8,180,270,10)+[(23.4,-3.2),(23.4,2.6),(14.4,2.6)]); planter([(-28,-2.6)]+arc(-20.4,-.8,1.8,-90,0,10)+[(-18.6,3.9),(-28,3.9)])
 c=arc(-2.4,58.5,4.2,0,352.5,47); M.stack('brick_red',[(c,-.1),(c,.75)],False); M.stack('tile_pink',[(off(c,.1),.75),(off(c,.1),.9)]); M.face('soil',[(*p,.92) for p in off(c,-.4)])
 # 球場與操場 (見 lib_campus.py)
-Cp.grounds(M,sheet,line,arc); Rw.grounds(lambda *a:sheet(M,*a)); Sl.ground(M,sheet,line,arc)               # 圖書資訊大樓前到高年級大樓的柏油路 (見 lib_slope.py)
+Cp.grounds(M,sheet,line,arc); Rw.grounds(lambda *a:sheet(M,*a)); Sl.ground(M,sheet,line,arc); Bg.ground(M); Ct.ground(M); By.ground(M); Rp.ground(M,line)               # 圖書資訊大樓前到高年級大樓的柏油路 (見 lib_slope.py)
 M.done()
 
 # 貼花：裂縫、修補、油漬、輪胎痕、牆面水痕、青苔 (4x4 圖集)
@@ -374,7 +374,7 @@ for _ in range(26): dq(random.choice((6,7,11)),R(-45,45),R(-26,-1.5),R(1.2,3.6),
 for _ in range(10): dq(6,R(20,60),random.choice((-12.3,-25)),R(.7,1.3),R(.7,1.3),R(0,6.28),.016)
 for x,y,a,l in ((-1.2,-5,.05,12),(-3,-14.6,1.55,20),(8,-22.6,1.59,22),(-1.6,14,.03,16)): dq(random.choice((8,9)),x,y,2.0,l,a,.015 if y<5 else .023)
 for _ in range(16): dq(10,random.choice((R(8,40),R(-45,-21))),R(-9.8,-1),R(1.5,4),R(1.5,4),R(0,6.28),.108)
-Cp.patches(M); Rd.decals(M); Sl.decals(M)
+Cp.patches(M); Rd.decals(M); Sl.decals(M); Bg.decals(M)
 M.lift,M.cut=G0,None                                        # 以下貼在警衛室與立柱牆面
 def wq(c,x0,x1,z0,z1,y=-.006): u,v=c%4/4,1-(c//4+1)/4; M.face('decals',[(x0,y,z0),(x1,y,z0),(x1,y,z1),(x0,y,z1)],[(u+.003,v+.003),(u+.247,v+.003),(u+.247,v+.247),(u+.003,v+.247)])
 for P in (off(G,.0),):
@@ -407,8 +407,9 @@ for i in range(NB):
 Cp.build()                                 # 學生活動中心、圍籬、操場周邊校舍與球場設施
 Sc.build(); Sc.walls(Cp.FLOORS)            # 圖書資訊大樓、教學大樓與其他校舍外觀 (見 lib_school.py)
 Sl.build(); Sl.walls(Cp.FLOORS); CLEAR.append(Sl.off_road)            # 坡道兩側的牆、廣場與圓塔樓
+Bg.build(); Bg.solids(Cp.FLOORS); CLEAR.append(Bg.clear); Ct.build(); Ct.walls(Cp.FLOORS); En.build(); En.solids(Cp.FLOORS); CLEAR.append(Ct.clear)            # 操場後方小門、巷道與門外住宅 (見 lib_backgate.py)
 Jr.build(lods,LV['west']); CLASSES=Jr.walls(Cp.FLOORS,LV['west'])                  # 國中部大樓與前庭 (見 lib_junior.py)
-Rw.build(); CLASSES+=Rw.walls(Cp.FLOORS)            # 前排校舍、通往國中部的天橋與北側步道 (見 lib_row.py)
+Rw.build(); CLASSES+=Rw.walls(Cp.FLOORS); By.build(); By.walls(Cp.FLOORS); Rp.build(); Rp.walls(Cp.FLOORS)            # 前排校舍、通往國中部的天橋與北側步道 (見 lib_row.py)
 # ============ 對街與指標建築 (見 lib_street.py) ============
 St.build_near(); Hp.build(); Fr.build(); Ea.build(sheet)
 def skyline(M):                            # 校園南側與四周的遠景街屋，只用一級
@@ -564,7 +565,7 @@ for i in range(20):                                                             
     x=-120+i*12.6; tree(f'Rain_{i%2}',x,-187.2,R(.7,.95),.1)
     if abs(x+4)>26: tree(f'Rain_{(i+1)%2}',x+5,-166.6,R(.6,.8),.1)
 
-St.place_near(); Hp.place(tree); Cp.place(tree); Ea.place(tree,scatter); Fr.place(tree); Sc.place(); Rw.place(); Cn.place(tree); Sl.place(tree)
+St.place_near(); Hp.place(tree); Cp.place(tree); Ea.place(tree,scatter); Fr.place(tree); Sc.place(); Rw.place(); Cn.place(tree); Sl.place(tree); Bg.place(tree); Ct.place(tree); By.place(); Rp.place()
 tree('Rain_0',-20.9,9.6,.40); tree('Rain_1',-20.7,16.2,.36); scatter(160,(-23,-19,6,21),Gs,.6,1.15)       # 宿舍西側與校內車道之間的小樹與草 (空拍圖)
 
 for x,y,z,rz,*_ in INST['LampPost']:        # 路燈布旗：上緣套在橫桿，下緣穿重桿並以短繩綁在下橫桿，風大時會盪開
@@ -581,12 +582,12 @@ def export(name,sel):
     bpy.ops.object.select_all(action='DESELECT')
     for o in sel: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb',export_format='GLB',use_selection=True,export_yup=True,export_lights=False,export_cameras=False,export_animations=False,export_skins=False,export_morph=False,export_vertex_color='ACTIVE',export_materials='EXPORT')
-near=lambda o:o.name.endswith('__L0'); prop=lambda o:o.name.startswith('I_AirconFan'); two=lambda o:near(o) and o.name.startswith(('I_West','I_Class','Building_West','Garage','Hospital','Skybridge','Drain','WestGarden','Wires_','Campus_','I_Row','RowGarden','Slope_')); plant=lambda o:o.name.startswith(('I_Terminalia','I_Rain','I_Shrub','I_Palm','I_Grass','I_Litter','I_Banyan','I_Mango','I_Red','I_Reed','I_Juniper','I_Ixora','I_RoyalPalm'))
+near=lambda o:o.name.endswith('__L0'); prop=lambda o:o.name.startswith('I_AirconFan'); far2=lambda o:not near(o) and not prop(o) and o.name.startswith(('Back_','Campus_','Hospital','Drain','GroundFar','Garage','Skyline','Slope_')); three=lambda o:near(o) and o.name.startswith(('Back_','Campus_','Slope_','Garage','I_LanePole','I_CurveLamp','I_CourtLight')); two=lambda o:near(o) and not three(o) and o.name.startswith(('I_West','I_Class','Building_West','Garage','Hospital','Skybridge','Drain','WestGarden','Wires_','I_Row','RowGarden')); plant=lambda o:o.name.startswith(('I_Terminalia','I_Rain','I_Shrub','I_Palm','I_Grass','I_Litter','I_Banyan','I_Mango','I_Red','I_Reed','I_Juniper','I_NestFern','I_Ixora','I_RoyalPalm','I_Bamboo','I_Willow'))
 keep={}                                                      # GLB 只帶材質名稱，貼圖由網頁端以 KTX2 另外載入
 for n,m in MATS.items():
     nt=m.node_tree; keep[n]=[(l.from_socket,l.to_socket) for l in nt.links if l.to_node.type=='BSDF_PRINCIPLED']
     for l in [l for l in nt.links if l.to_node.type=='BSDF_PRINCIPLED']: nt.links.remove(l)
-bpy.context.view_layer.update(); export('base',[o for o in objs if not near(o) and not prop(o)]); export('detail',[o for o in objs if near(o) and not prop(o) and not two(o)]); export('detail2',[o for o in objs if two(o)]); export('props',[o for o in objs if prop(o)])      # props：會動的小物件，三級都在同一檔。近距高模分成 detail、detail2（國中部、校舍與電線），單檔都要小於 25 MiB
+bpy.context.view_layer.update(); export('base',[o for o in objs if not near(o) and not prop(o) and not far2(o)]); export('base2',[o for o in objs if far2(o)]); export('detail',[o for o in objs if near(o) and not prop(o) and not two(o) and not three(o)]); export('detail2',[o for o in objs if two(o)]); export('detail3',[o for o in objs if three(o)]); export('props',[o for o in objs if prop(o)])      # props：會動的小物件，三級都在同一檔。常駐的分成 base、base2，近距高模分成 detail、detail2（國中部與電線）、detail3（操場周邊校舍與小門外街區），單檔都要小於 25 MiB
 for n,L in keep.items():
     for a,b in L: MATS[n].node_tree.links.new(a,b)
 tot={}

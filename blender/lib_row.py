@@ -6,11 +6,11 @@ from lib_mesh import *; import lib_street as St, lib_junior as Jr, lib_class as 
 Q = lambda: S.Q
 YN, YW, YS, FH, H1 = 59.4, 61.6, 71.4, 3.5, 10.5                               # 走廊外緣、教室北牆、南牆
 ZE, ZM = 5.7, 7.9                                                              # 東段、中西段一樓地坪的世界高度
-SEC = {'E': (19.6, 53.9, ZE, 8), 'M': (54.6, 77.6, ZM, 5), 'W': (78.2, 110.0, ZM, 7)}; W0 = 34.3 / 8
+SEC = {'E': (22.1, 53.9, ZE, 8), 'M': (54.6, 77.6, ZM, 5), 'W': (78.2, 110.0, ZM, 7)}; W0 = 34.3 / 8
 ROOMS = {'E': (0, 4), 'M': (1, 2), 'W': (0, 3)}                               # 教室（真室內，見 lib_class.py）：(由東數第幾個開間起, 連續幾間)，每間佔兩個開間，三層都做；剩下的單一開間不是教室
 BX0, BX1, BY0, BY1 = 61.6, 69.0, 49.7, 59.39; PIERS = (50.25, 54.5, 58.55)      # 天橋橋面範圍與三對柱
 SX0, SX1, SY0, SY1, NST = 53.55, 58.0, 52.2, 56.8, 14                            # 步道盡頭的粉紅磚階梯
-BEDS = ((21.0, 31.6, 56.9), (32.4, 43.0, 56.35), (43.8, 53.1, 56.9))             # 建築前的花台：x0、x1、北緣
+BEDS = ((23.5, 31.6, 56.9), (32.4, 43.0, 56.35), (43.8, 53.1, 56.9))             # 建築前的花台：x0、x1、北緣
 FLATS = (('eave_teal', (.058, .165, .195), .55, 0), ('mint_panel', (.44, .60, .63), .7, 0))
 def materials():
     mat('roof_teal', 'roof_teal.jpg', scale=1); mat('tile_blush', 'tile_blush.jpg', scale=.5); mat('bark_royal', 'bark_royal.jpg', scale=1); [mat(n, n + '.jpg', scale=.3) for n in ('wall_blue', 'wall_pink')]
@@ -228,7 +228,7 @@ def build():
         if k == 'W': [one(i, 0) for i in (1, 3, 5)]                               # 西段地勢往西降，一樓走廊離地 0.3～1.2 m，補欄板（推估）
 def walls(floors):
     """障礙物與地坪。回傳教室的排列（見 Cl.place_block）"""
-    s = St.solid; f = lambda *a: floors.append([round(v, 3) for v in a]); out = []; s(19.6, 110.25, YS, YS + .25); s(53.9, 54.6, YN - .75, YS); s(77.6, 78.2, YN - .75, YS); s(61.9, 69.1, 43, 49.7)                          # 南面扶壁、翼牆、國中部連廊
+    s = St.solid; f = lambda *a: floors.append([round(v, 3) for v in a]); out = []; s(22.1, 110.25, YS, YS + .25); s(53.9, 54.6, YN - .75, YS); s(77.6, 78.2, YN - .75, YS); s(61.9, 69.1, 43, 49.7)                          # 南面扶壁、翼牆、國中部連廊
     for k, (x0, x1, lift, nb) in SEC.items():                                   # 一樓走廊與教室開放，單一開間與柱子擋住
         w = (x1 - x0) / nb; i, n = ROOMS[k]; out.append(Cl.place_block(x0 + i * w, YW, 0, lift, s, f, n, 3, kind='Row', L=2 * w, W=YS - YW)); f(x0, x1, YN - .06, YW + .001, lift, lift, 0)
         for a, b in ((x0, x0 + i * w), (x0 + (i + 2 * n) * w, x1)): b - a > .01 and s(a, b, YW, YS)

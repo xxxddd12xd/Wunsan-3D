@@ -42,7 +42,7 @@ def put(T, p):
 def scene():
     """T 頂點、N 法線、O 物件、L LOD（3 = 不分級）、M 材質、U uv、F 是否為雙面材質的背面。座標為 Blender 的 (x, y, z)"""
     cfg = read('scene.json'); pal = {'flat': (256, cfg['paletteNames']), 'veh': (64, read('vehicles.json')['paletteNames'])}; names, mats, far = {}, {}, {}; out = [[] for _ in range(7)]; ix = lambda d, k: d.setdefault(k, len(d))
-    for f in ('base', 'detail', 'detail2', 'props', 'vehicles'):
+    for f in ('base', 'base2', 'detail', 'detail2', 'detail3', 'props', 'vehicles'):
         for n, m, T, uv in load(f'build/{f}.glb'):
             n, _, l = n.partition('__L'); l = int(l) if l else 3; k = n[2:] if n.startswith('I_') else None
             M = np.full(len(T), ix(mats, m)) if m not in pal else np.array([ix(mats, f'{m}:{pal[m][1][i]}') for i in range(len(pal[m][1]))])[np.floor(uv[:, 0, 0] * pal[m][0]).astype(int).clip(0, len(pal[m][1]) - 1)]

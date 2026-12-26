@@ -23,7 +23,7 @@ def raster(P, x0, y0, nx, ny, s=1.):
 def model(X0, Y0, NX, NY):
     """每格的模型屋頂高與物件；用中間那級 LOD，屋頂和最細那級相同"""
     names, tri, own = [], [], []
-    for f in ('base', 'detail', 'detail2'):
+    for f in ('base', 'base2', 'detail', 'detail2', 'detail3'):
         for n, _, P, _ in load(f'build/{f}.glb'):
             n, _, l = n.partition('__L')
             if l in ('', '1') and n.startswith(PICK):

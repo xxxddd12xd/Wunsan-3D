@@ -20,7 +20,7 @@ import { BirdSim } from './birds/sim.js';
 import { BirdView } from './birds/view.js';
 import { ClothSim } from './cloth/sim.js';
 import { ClothView } from './cloth/view.js';
-import { SOLID, FLOORS, GYM, floorZ, inside, edgeName, clampOrbit, clampFly } from './bounds.js';
+import { SOLID, FLOORS, GYM, active, floorZ, inside, edgeName, clampOrbit, clampFly } from './bounds.js';
 import { terrain, H } from './terrain.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
@@ -98,7 +98,8 @@ function sync() {
   $('walk').setAttribute('aria-pressed', walking); $('fly').setAttribute('aria-pressed', flying); $('stick').hidden = !((walking || flying) && touch); $('info').setAttribute('aria-pressed', !$('stats').hidden); $('lodview').setAttribute('aria-pressed', U.debug.value > 0);
   $('follow').setAttribute('aria-pressed', follow); $('flow').setAttribute('aria-pressed', flow);
   const s = sound.state, on = s === 'on' || s === 'loading'; $('sound').textContent = `聲音：${{ on: '開', loading: '準備中…', error: '無法播放', off: '關' }[s]}`; $('sound').setAttribute('aria-pressed', on); $('volrow').hidden = !on; $('bell').disabled = s !== 'on';
-  $('hint').textContent = walking ? 'WASD／方向鍵移動，Shift 快走，拖曳轉頭，Esc 離開' : flying ? `WASD 飛行，E／Q 升降，Shift 加速，${locked() ? '滑鼠轉向，Esc 放開滑鼠' : '點擊畫面用滑鼠轉向，Esc 離開'}` : '拖曳旋轉，滾輪縮放，右鍵平移，可點擊各扇門';
+  $('aim').hidden = !(walking && locked());
+  $('hint').textContent = touch && (walking || flying) ? '搖桿移動，拖曳轉頭' : walking ? `WASD／方向鍵移動，Shift 快走，${locked() ? '滑鼠轉向，點擊準星處的門可開關，Esc 放開滑鼠' : '點擊畫面用滑鼠轉向，Esc 離開'}` : flying ? `WASD 飛行，E／Q 升降，Shift 加速，${locked() ? '滑鼠轉向，Esc 放開滑鼠' : '點擊畫面用滑鼠轉向，Esc 離開'}` : '拖曳旋轉，滾輪縮放，右鍵平移，可點擊各扇門';
 }
 
 // ---------- 視角。介面只有「回到入口」(0)，其餘供網址參數 ?view= 與參考照片比對（0~8 對應照片，9 以後對應街景與空拍圖）。高度為離地高；20 m 以上視為空中，不隨地形 ----------
@@ -116,6 +117,12 @@ const VIEWS = [
   ['南棟教室', [60.3, 66.7, 1.5], [67.6, 68.4, 1.48]], ['南棟教室-走廊', [62.6, 60.5, 1.6], [66.8, 62.2, 1.4]], ['南棟教室-窗外', [30.5, 55.2, 1.7], [36.5, 62, 2.2]],
   ['長庚停車場側門轉角', [-3, -26.5, 2.4], [8.6, -44, 2.4]], ['長庚兒童大樓轉角', [1.5, -24, 2.4], [-12, -36, 1.7]], ['YouBike 站前側溝', [-56, -14.2, 1.8], [-70, -9.4, .4]],
   ['坡道-由球場', [-1.4, 71.0, 1.55], [4.2, 104, 1.9]], ['坡道-台階前', [5.9, 73.6, 1.65], [9.4, 103, 1.5]], ['坡道-向北回看', [16.2, 184.5, 5.6], [2.2, 128, 5.0]], ['高年級大樓-向西北', [24.0, 164.4, 1.75], [29.2, 152.0, 2.3]], ['高年級大樓-向東北', [24.0, 164.4, 1.75], [14.0, 154.2, 2.2]], ['高年級大樓', [22.6, 160.6, 1.65], [31.6, 169.6, 5.0]], ['坡道-鳥瞰', [-14, 176, 34], [17, 142, 0]],
+  ['操場後方小門', [4.1, 236.2, 2.65], [2.25, 216.3, .5]], ['小門-巷道', [4.1, 236.2, 2.65], [-2.1, 255.2, 9.4]], ['小門-住宅', [4.1, 236.2, 2.65], [21.3, 246.4, 9.4]], ['小門-校內側', [14.8, 208, 1.65], [11.2, 224.8, 1.2]], ['高年級大樓-連接段', [30, 118, 31], [44, 176, 8]], ['小門-鳥瞰', [-34, 196, 44], [12, 246, 0]],
+  ['穿堂-向西', [24.3, 86.5, 1.55], [33, 87.2, 1.4]], ['穿堂-世界地圖', [27.6, 88.4, 1.6], [26.6, 81.4, 1.35]], ['穿堂-室內水池', [27.7, 90.7, 1.6], [30.2, 97.2, .55]], ['學務處門廳', [32.0, 99.2, 1.6], [31.7, 106.6, 1.25]], ['魚池庭園', [32.4, 88.8, 1.6], [40, 91.6, .9]], ['庭園-竹叢', [33.5, 84.6, 1.65], [39.6, 89.6, 1.35]],
+  ['庭園-環形座椅', [34.2, 88.4, 1.65], [38.2, 95.6, .9]], ['庭園-向西', [35.4, 95.3, 1.6], [47.6, 94.2, .9]], ['庭園-花台', [35.6, 92.9, 1.6], [39.2, 98.6, 1.3]], ['西南翼通道', [42.0, 96.6, 1.6], [43.4, 110, 1.3]], ['庭園-回看穿堂', [45.4, 88.6, 1.65], [31, 92, 1.6]], ['魚池庭園-鳥瞰', [60, 74, 31], [37, 94, 7]],
+  ['入口大樓梯', [10.4, 101.2, 3.4], [25, 101.9, 2.3]], ['穿堂-仰望樓梯', [23.0, 91.0, 1.1], [30.6, 95.6, 2.5]], ['二樓走廊', [31.7, 95.0, 5.1], [31.0, 103, 4.75]], ['二樓-望向庭園', [30.2, 93.8, 5.1], [38, 92.4, 2.6]], ['操場-望向圓塔樓', [-27.4, 127.3, .8], [20.1, 164, 7.8]],
+  ['老榕樹', [8.1, 33.4, 2.0], [16.1, 33.8, 2.3]], ['腳踏車棚', [19.6, 40.0, 1.6], [31, 43.6, 1.5]],
+  ['圖書資訊大樓前坡道', [8.86, 54.28, 1.5], [10.85, 63.9, -1.1]], ['坡道矮牆-低路側', [5.9, 76.5, 1.6], [8.9, 62, 1.0]],
 ];
 const onGround = ([x, y, z]) => B(x, y, z < 20 ? z + Math.max(floorZ(x, y), H(x, y)) : z);
 function setView(i, instant) {
@@ -129,13 +136,13 @@ function moveCam(p1, t1, instant) {
 
 // ---------- 步行與自由（飛行）模式（可到達的範圍在 bounds.js） ----------
 let noticeT; function notice(t) { const n = $('notice'); n.textContent = t; n.classList.add('on'); clearTimeout(noticeT); noticeT = setTimeout(() => n.classList.remove('on'), 1600); }
-let walking = false, flying = false, yaw = 0, pitch = 0; const keys = new Set(), joy = { x: 0, y: 0 }, trunks = [];
+let foot = 0, walking = false, flying = false, yaw = 0, pitch = 0; const keys = new Set(), joy = { x: 0, y: 0 }, trunks = [];
 const onNE = (x, y) => x < -6 && y < -27 && (x < -22.5 || (y < -28.6 && !(x > -8.5 && y > -31.1 && Math.hypot(x + 8.5, y + 31.1) > 2.5)));      // 兒童大樓側人行道的緣石以內（lib_corner.py 的 CURB）；外側是與路面同高的水泥角
-const groundZ = (x, y) => Math.max(floorZ(x, y), H(x, y) + ((x > 7 && y > -10.5 && y < .4) || (x < -20 && x > -53.8 && y > -10.5 && y < -3) || onNE(x, y) ? .11 : 0));
-const blocked = (x, y) => {
+const groundZ = (x, y, foot) => Math.max(floorZ(x, y, foot), H(x, y) + ((x > 7 && y > -10.5 && y < .4) || (x < -20 && x > -53.8 && y > -10.5 && y < -3) || onNE(x, y) ? .11 : 0));
+const blocked = (x, y, foot = groundZ(x, y)) => {
   const r = .3, hit = (a, b, c, d) => x > a - r && x < b + r && y > c - r && y < d + r;
   if (!inside(x, y) || Math.hypot(x + 2.4, y - 58.5) < 4.7) return true;
-  if (SOLID.some(s => hit(...s)) || hit(SG.x - SG.span - .3, 4.4, 1.0, 1.6) || trunks.some(t => Math.hypot(x - t[0], y - t[1]) < t[2])) return true;
+  if (SOLID.some(s => hit(...s) && active(s, foot)) || hit(SG.x - SG.span - .3, 4.4, 1.0, 1.6) || trunks.some(t => Math.hypot(x - t[0], y - t[1]) < t[2])) return true;
   if (traffic?.hits(x, y, r)) return true;
   if (!boomUp && hit(-4.6, -.6, -.55, -.4)) return true;
   return Object.values(doors).some(d => !d.open && hit(d.x0, d.x1, d.y - .05, d.y + .05));
@@ -145,19 +152,19 @@ function setMode(m) {
   const was = walking || flying; walking = m === 'walk'; flying = m === 'fly'; orbit.enabled = !m; keys.clear(); vel.set(0, 0, 0);
   if (m) {
     follow = false; tweens.delete('cam'); let x = camera.position.x, y = -camera.position.z;
-    if (walking && (blocked(x, y) || camera.position.y - H(x, y) > 4)) { x = -2.4; y = -9; camera.lookAt(B(-1, 6, 3)); }
-    const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); yaw = e.y; pitch = clamp(e.x, -PITCH(), PITCH()); if (walking) camera.position.copy(B(x, y, groundZ(x, y) + 1.65));
+    if (walking && (blocked(x, y, groundZ(x, y, camera.position.y - 1.2)) || camera.position.y - groundZ(x, y, camera.position.y - 1.2) > 3)) { x = -2.4; y = -9; camera.lookAt(B(-1, 6, 3)); }
+    const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); yaw = e.y; pitch = clamp(e.x, -PITCH(), PITCH()); if (walking) { foot = groundZ(x, y, camera.position.y - 1.2); camera.position.copy(B(x, y, foot + 1.65)); }
   } else if (was) {                                               // 注視點放在視線落地處，高空俯視時離開也不會轉向
     const d = camera.getWorldDirection(new THREE.Vector3()), p = camera.position, h = p.y - H(p.x, -p.z); orbit.target.copy(p).addScaledVector(d, d.y < -.05 ? clamp(h / -d.y, 2, 150) : 8);
   }
-  if (flying) lock(); else if (locked()) document.exitPointerLock(); sync();
+  if (m) lock(); else if (locked()) document.exitPointerLock(); sync();
 }
 /** 離開自由模式：停在環繞鏡頭到不了的地方時，平順移回範圍內 */
 function leaveFly() { setMode(null); const p = camera.position.clone(), t = orbit.target.clone(); clampOrbit(p, t, H); if (p.distanceTo(camera.position) + t.distanceTo(orbit.target) > .5) moveCam(p, t); }
-// 自由模式鎖定滑鼠；鎖定失敗（觸控、瀏覽器不允許）時仍可拖曳轉頭
+// 步行與自由模式鎖定滑鼠；鎖定失敗（觸控、瀏覽器不允許）時仍可拖曳轉頭
 const vel = new THREE.Vector3(), PITCH = () => flying ? 1.55 : 1.3, locked = () => document.pointerLockElement === renderer.domElement;
 async function lock() { if (!touch) try { await renderer.domElement.requestPointerLock(); } catch { /* 改用拖曳 */ } }
-document.addEventListener('pointerlockchange', () => { if (locked() && !flying) return document.exitPointerLock(); keys.clear(); down = null; sync(); });
+document.addEventListener('pointerlockchange', () => { if (locked() && !walking && !flying) return document.exitPointerLock(); keys.clear(); cv.classList.remove('hot'); down = null; sync(); });
 function stepFly(dt) {
   const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; camera.rotation.set(pitch, yaw, 0, 'YXZ');
   const v = new THREE.Vector3(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + joy.x, 0, k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + joy.y).applyQuaternion(camera.quaternion); v.y += k('KeyE', 'Space') - k('KeyQ');
@@ -167,10 +174,11 @@ function stepWalk(dt) {
   const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; yaw -= (k('KeyE') - k('KeyQ')) * dt * 1.6;
   let f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - joy.y, s = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + joy.x; const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
   const v = (k('ShiftLeft', 'ShiftRight') ? 6.5 : 3) * dt, dx = (-Math.sin(yaw) * f + Math.cos(yaw) * s) * v, dy = (Math.cos(yaw) * f + Math.sin(yaw) * s) * v;
-  let x = camera.position.x, y = -camera.position.z; const stuck = blocked(x, y); if (l && !inside(x + dx * 4, y + dy * 4)) notice(edgeName(x, y));
-  const go = (a, b) => (stuck && inside(a, b)) || (!blocked(a, b) && groundZ(a, b) - groundZ(x, y) < .45);                  // 高於一階的檯面（舞台、門廊側邊）要走台階
-  if (go(x + dx, y)) x += dx; if (go(x, y + dy)) y += dy;
-  camera.position.set(x, lerp(camera.position.y, groundZ(x, y) + 1.65, Math.min(1, dt * 10)), -y); camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  let x = camera.position.x, y = -camera.position.z; const stuck = blocked(x, y, foot); if (l && !inside(x + dx * 4, y + dy * 4)) notice(edgeName(x, y));
+  const go = (a, b) => (stuck && inside(a, b)) || (!blocked(a, b, foot) && groundZ(a, b, foot) - foot < .45);                  // 高於一階的檯面（舞台、門廊側邊）要走台階
+  if (go(x + dx, y)) x += dx; if (go(x, y + dy)) y += dy; foot = groundZ(x, y, foot);
+  camera.position.set(x, lerp(camera.position.y, foot + 1.65, Math.min(1, dt * 10)), -y); camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  if (locked()) $('aim').classList.toggle('on', !!pick());
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && walking) return setMode(null); if (e.code === 'Escape' && flying) return leaveFly(); if ((walking || flying) && (/^(Arrow|Key[WASDQE])/.test(e.code) || (flying && e.code === 'Space')) && !e.ctrlKey && !e.metaKey) { keys.add(e.code); e.preventDefault(); } if (e.key === 'Shift') keys.add(e.code); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
@@ -181,21 +189,22 @@ const G = (x, y, z) => B(x, y, z + terrain.gate), HITS = [               // G：
   () => [hb.set(G(SG.x - SG.span - .32, 1.62, 0), G(SG.x, .98, 1.8)), toggleGate], () => [hb.set(G(-4.9, .05, 0), G(-4.3, -.55, 1.3)), toggleBoom],
   () => [boomUp ? hb.set(G(-4.75, -.4, 1), G(-4.45, -.56, 4.9)) : hb.set(G(-4.6, -.38, .85), G(-.7, -.58, 1.15)), toggleBoom],
 ];
+/** 游標（不給 e 時為畫面中央的準星）指到的可操作物件 */
 function pick(e) {
-  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); let best = 60, act;
+  ray.setFromCamera(e ? new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2) : new THREE.Vector2(), camera); let best = 60, act;
   for (const f of [...HITS, ...Object.entries(doors).map(([id, d]) => () => [hb.set(G(d.x0, d.y + (d.open ? 1.4 : .08), 0), G(d.x1, d.y - .08, 1.8)), () => toggleDoor(id)])]) {
     const [b, a] = f(); b.set(b.min.clone().min(b.max), b.min.clone().max(b.max)); const h = ray.ray.intersectBox(b, hv), l = h ? h.distanceTo(ray.ray.origin) : 1e9; if (l < best) { best = l; act = a; }
   } return act;
 }
 const cv = renderer.domElement;
-cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, id: e.pointerId }; if (flying) { if (!locked()) lock(); } else if (!walking) tweens.delete('cam'); });
+cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, id: e.pointerId }; if (flying || walking) { if (!locked() && (flying || !pick(e))) lock(); } else tweens.delete('cam'); });      // 步行時滑鼠放開後直接點門是開關門，點其他地方才重新鎖定
 cv.addEventListener('pointermove', e => {
   const turn = (dx, dy) => { yaw += dx * .0032; pitch = clamp(pitch + dy * .0032, -PITCH(), PITCH()); };
-  if (flying && locked()) return turn(-e.movementX * .7, -e.movementY * .7);
+  if (locked()) return turn(-e.movementX * .7, -e.movementY * .7);
   if (down && (walking || flying) && down.id === e.pointerId) { turn(e.clientX - down.px, e.clientY - down.py); down.px = e.clientX; down.py = e.clientY; }
   if (flying) cv.classList.remove('hot'); else if (!down && !touch && app.ready) cv.classList.toggle('hot', !!pick(e));
 });
-addEventListener('pointerup', e => { if (down && e.target === cv && app.ready && !(flying && !touch) && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) pick(e)?.(); down = null; });
+addEventListener('pointerup', e => { if (down && e.target === cv && app.ready && !(flying && !touch) && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) pick(locked() ? null : e)?.(); down = null; });
 addEventListener('pointercancel', () => down = null);
 { const st = $('stick'), nub = st.firstElementChild, mv = e => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left) / 56 - 1, y = (e.clientY - r.top) / 56 - 1; const l = Math.max(1, Math.hypot(x, y)); joy.x = x / l; joy.y = y / l; nub.style.transform = `translate(${joy.x * 34}px,${joy.y * 34}px)`; };
   st.onpointerdown = e => { st.setPointerCapture(e.pointerId); mv(e); }; st.onpointermove = e => st.hasPointerCapture(e.pointerId) && mv(e); st.onpointerup = st.onpointercancel = () => { joy.x = joy.y = 0; nub.style.transform = ''; }; }
@@ -208,7 +217,7 @@ $('flow').onclick = () => setFlow(!flow); $('time').onpointerdown = () => held =
 let bakeT; $('time').oninput = e => { setTime(+e.target.value, false); clearTimeout(bakeT); bakeT = setTimeout(() => { setTime(hour); if (!flow && hour >= 8 && hour <= 17 && Math.abs(hour - Math.round(hour)) < 1e-3) sound.ring(); }, 120); };      // 時間停在整點就打鐘
 
 // ---------- 聲音（規則與波形在 audio/，這裡只負責把場景狀態交出去） ----------
-const sound = new Sound({ store, hrtf: !touch, onChange: () => sync(), site: () => ({ trees: trunks, walls: [...SOLID, GYM].filter(([a, b, c, d]) => Math.min(b - a, d - c) > 6).map(s => [...s, 14 + H((s[0] + s[1]) / 2, (s[2] + s[3]) / 2)]), aircons }) });
+const sound = new Sound({ store, hrtf: !touch, onChange: () => sync(), site: () => ({ trees: trunks, walls: [...SOLID, GYM].filter(([a, b, c, d]) => Math.min(b - a, d - c) > 6).map(s => [...s.slice(0, 4), 14 + H((s[0] + s[1]) / 2, (s[2] + s[3]) / 2)]), aircons }) });
 let aircons = []; const _f = new THREE.Vector3(), _u = new THREE.Vector3();
 $('sound').onclick = () => sound.toggle(); $('bell').onclick = () => sound.ring(); $('volume').value = sound.volume; $('volume').oninput = e => sound.setVolume(+e.target.value); sound.resume($('sound'));
 const stepSound = dt => sound.update(dt, { pos: camera.position, dir: camera.getWorldDirection(_f), up: _u.set(0, 1, 0).applyQuaternion(camera.quaternion), t: U.time.value, hour, vehicles: traffic.vehicles, birds: birds.birds, gate: SG, boom: boomA, doors, walking, follow });
@@ -248,7 +257,7 @@ function stepBirds(dt) {
 let cloths, clothView; const _e = {};
 function stepCloth(dt) { const p = camera.position, d = camera.getWorldDirection(_v); Object.assign(_e, { x: p.x, y: -p.z, z: p.y, fx: d.x, fy: -d.z, fz: d.y }); cloths.update(dt, U.time.value, _e, U.wind.value); clothView.update(p, light.dir); }
 
-// ---------- 載入：base (L1/L2 + 小圖) 先顯示，detail (L0) 與大圖背景串流 ----------
+// ---------- 載入：base、base2 (L1/L2 + 小圖) 先顯示，detail (L0) 與大圖背景串流 ----------
 const NEAR = new THREE.Box3(B(-42, 46, -6), B(42, -42, 44)), FAR = new THREE.Box3(B(-256, 112, -6), B(112, -112, 66)); for (const b of [NEAR, FAR]) { const a = b.min.clone(), c = b.max.clone(); b.min.copy(a).min(c); b.max.copy(a).max(c); }
 const caster = s => /^(Building|Hospital|Garage|Campus|West[BE]|Class[FB])/.test(s.name) ? FAR : NEAR;   // 低角度陽光下，遠處高樓的影子也會落到校門
 const ktx = new KTX2Loader().setTranscoderPath('./basis/'), gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -258,8 +267,8 @@ async function boot() {
   await renderer.init(); { const lost = renderer.onDeviceLost; renderer.onDeviceLost = i => { lost.call(renderer, i); renderer.setAnimationLoop(null); const n = $('notice'); n.textContent = '顯示卡已重置，請重新整理頁面'; n.classList.add('on'); clearTimeout(noticeT); }; }      // 模型與貼圖的主記憶體副本已釋放 (memory.js)，無法就地復原
   ktx.detectSupport(renderer); app.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
   const json = u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); });
-  const [cfg, ground, index, vehInfo, vehGlb, props, birdInfo, birdGlb, base] = await Promise.all([json('./models/scene.json'), json('./models/terrain.json'), json('./tex/index.json'), json('./models/vehicles.json'), gltf.loadAsync('./models/vehicles.glb'), gltf.loadAsync('./models/props.glb'), json('./models/birds.json'), gltf.loadAsync('./models/birds.glb'), gltf.loadAsync('./models/base.glb', e => e.total && bar('glb', e.loaded / e.total * 2)), light.load(ktx, hour0, v => bar('sky', (progress.sky ?? 0) + v))]);
-  terrain.set(ground); HINGE.y = 1 + terrain.gate; initGround(); initClassrooms(cfg.classrooms); initMaterials(index, cfg.palette, cfg.paletteNames, vehInfo); ingest(base.scene); ingest(vehGlb.scene); ingest(props.scene); ingest(birdGlb.scene); initTraffic(cfg, vehInfo);
+  const [cfg, ground, index, vehInfo, vehGlb, props, birdInfo, birdGlb, base, base2] = await Promise.all([json('./models/scene.json'), json('./models/terrain.json'), json('./tex/index.json'), json('./models/vehicles.json'), gltf.loadAsync('./models/vehicles.glb'), gltf.loadAsync('./models/props.glb'), json('./models/birds.json'), gltf.loadAsync('./models/birds.glb'), gltf.loadAsync('./models/base.glb', e => e.total && bar('glb', e.loaded / e.total * 2)), gltf.loadAsync('./models/base2.glb'), light.load(ktx, hour0, v => bar('sky', (progress.sky ?? 0) + v))]);
+  terrain.set(ground); HINGE.y = 1 + terrain.gate; initGround(); initClassrooms(cfg.classrooms); initMaterials(index, cfg.palette, cfg.paletteNames, vehInfo); ingest(base.scene); ingest(base2.scene); ingest(vehGlb.scene); ingest(props.scene); ingest(birdGlb.scene); initTraffic(cfg, vehInfo);
   initBirds(birdInfo.species); birds = new BirdSim(birdInfo, cfg.instances, { H }); birdView = new BirdView(birds);
   for (const [n, list] of Object.entries(cfg.instances)) { const s = sets.get(n); if (!s) continue; for (const [x, y, z, r, a, b, c, gx = 0, gy = 0] of list) s.add(new THREE.Matrix4().compose(B(x, y, z), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, gy).normalize()).multiply(QT.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r)), new THREE.Vector3(a, c, b))); if (/^(Rain|Terminalia)/.test(n)) for (const i of list) trunks.push([i[0], i[1], .62 * i[4]]); }
   cloths = new ClothSim(cfg.cloths); clothView = new ClothView(scene, cloths);
@@ -277,7 +286,7 @@ async function boot() {
 }
 /** 近距高模與 2K 貼圖。低畫質不載入；之後切到較高畫質才補 */
 let hiJob; const loadHi = () => hiJob ??= (async () => {
-  for (const g of await Promise.all(['detail', 'detail2'].map(n => gltf.loadAsync(`./models/${n}.glb`)))) ingest(g.scene);
+  for (const g of await Promise.all(['detail', 'detail2', 'detail3'].map(n => gltf.loadAsync(`./models/${n}.glb`)))) ingest(g.scene);
   for (const s of sets.values()) if (s.lods[0] && !s.lods[0].meshes.length) { s.build(scene, 0); await new Promise(r => setTimeout(r)); }
   await compileAll(scenePass); for (const s of sets.values()) s.buildShadow(scene, 1, 0, caster(s)); light.redraw(); app.detail = true;
   await loadTextures(ktx, 'hi'); app.hi = true;

@@ -3,6 +3,7 @@
 「公園路(往西-國中部建築放大).jpg」（外廊、六角涼亭、暗紅花台矮牆）、「空拍圖(門口處放大).jpg」（東段粉褐、西段淺綠屋頂，中央攢尖頂與往南的連廊）。
 標準開間做成樣板重複擺放（WestBay、WestEnd、WestBack），每一間都能有完整細節；山牆、屋頂、中央樓梯間在 Building_West。
 進深 8.5 m（不含走廊）由空拍圖的屋頂深度 12.7 m 扣除走廊與出簷得到，與教室照片的比例相符。BLOCKS 列出教室（真室內，見 lib_class.py），其餘窗後是實心。
+東端頭的走廊、山牆上的冷氣與鐵窗、課表牌依「國中部大樓(老榕樹).jpg」；山牆前的榕樹、長椅與車棚見 lib_banyan.py。
 看不到的部分（南面、西山牆、中央樓梯間正面）依同一套語彙推估；山牆書法被樹幹與樹葉擋住，只照看得到的筆畫描形，不是可讀的字。"""
 from lib_mesh import *; import lib_street as St, lib_class as Cl; from lib_campus import window, pipe, handrail
 X0, X1, Y0, Y1 = 19, 112, 29, 37.5; NB = 23; BW = (X1 - X0) / NB; B0, FH, NF = 1.0, 3.5, 3; TOP = B0 + FH * NF; COR = 2.2      # 開間、樓層、外廊深
@@ -110,23 +111,27 @@ def bay(kind):
     return fn
 def end_door(M, x):
     """端部房間只有一樓有門窗：橘黃門、門上深黃氣窗板、紅紙，左側鐵窗；二、三樓是素面白牆（見「正門(國中部放大)」）"""
-    F = -1.94; M.X = Matrix.Translation((x, Y0, B0)); window(M, .56, 1.46, .95, 2.3, 2, 2, F, sill='stone_rail', bars=True); M.box('door_yellow', 2.46, 3.38, F - .06, F, .04, 2.10, 'bd'); M.box('door_dark', 2.46, 3.38, F - .045, F, 2.10, 2.92, 'b'); M.face('red_paper', [(2.72, F - .064, 1.10), (3.14, F - .064, 1.10), (3.14, F - .064, 1.80), (2.72, F - .064, 1.80)])
+    F = -.012; M.X = Matrix.Translation((x, Y0, B0)); window(M, .56, 1.46, .95, 2.3, 2, 2, F, sill='stone_rail', bars=True); M.box('door_yellow', 2.46, 3.38, F - .06, F, .04, 2.10, 'bd'); M.box('door_dark', 2.46, 3.38, F - .045, F, 2.10, 2.92, 'b'); M.face('red_paper', [(2.72, F - .064, 1.10), (3.14, F - .064, 1.10), (3.14, F - .064, 1.80), (2.72, F - .064, 1.80)])
     if Q() == 0: M.tube('steel', [(3.28, F - .06, 1.02), (3.28, F - .12, 1.02), (3.18, F - .12, 1.02)], .012, 8); [M.box('door_yellow', 2.55, 3.29, F - .073, F - .06, a, b, 'b') for a, b in ((.14, .84), (.92, 1.04))]; M.box('white', 1.9, 1.98, F - .06, F, .9, 1.16, 'b'); M.box('dado_green', 3.44, 3.52, F - .05, F, 1.3, 1.9, 'b')
     M.X = Matrix()
 def end_bay(side):
-    """東西兩端：房間外推到走廊外緣的白牆；side = -1 東端（左側轉角）、1 西端（右側轉角）。小簷與石欄繞過轉角"""
+    """東西兩端：走廊、小簷、石欄都伸到山牆外緣並繞過轉角，端頭是實心欄板；side = -1 東端、1 西端。房間的牆在走廊內側（「國中部大樓(老榕樹)」「正門(國中部放大)」）"""
     def fn(M):
-        q = Q(); slab(M, 0, BW); F = -1.94; M.box('wall_cream', 0, BW, F, 0, 0, FH - .16, 'btd'); X = M.X.copy(); m0, m1 = (.78, 0) if side < 0 else (0, .78)
+        q = Q(); slab(M, 0, BW); X = M.X.copy(); m0, m1 = (.78, 0) if side < 0 else (0, .78); xe, s = (0, 1) if side < 0 else (BW, -1); xc = xe + s * .18
+        M.box('wall_cream', *sorted((xe, xe + s * .24)), -2.16, 0, 2.98, FH - .012, 'tb'); M.box('wall_cream', *sorted((xe, xe + s * .004)), -2.26, -2.16, FH - .16, FH - .012, 't')                             # 走廊端頭的梁
         eave(M, BW, FH, m0, m1); balustrade(M, 0, BW, -2.33, FH - .01, 3, solid=0, ends=(1, side > 0))
+        for x in ([xc] if side < 0 else [0, xc]):
+            column(M, x, 0, 2.98); M.tube('dado_green', [(x, -2.02, .17), (x, -2.02, .92)], .160, 16, cap=False); queti(M, x, -2.15, 3.0, -1, .74, .40, 'y', .045); queti(M, x, -1.88, 2.98, 1, .74, .40, 'y', .045)
+            for d in ((s,) if x == xc else (-1, 1)): queti(M, x + d * .13, -2.02, 2.98, d)
         for a, b in ((.30, 1.72), (2.06, BW - .34)):                                                          # 牆面凹凸線板
-            for u, v, s, t, o in ((a, b, .55, .60, .035), (a, b, 2.70, 2.75, .035), (a, a + .05, .60, 2.70, .031), (b - .05, b, .60, 2.70, .031)): M.box('wall_cream', u, v, F - o, F, s, t, 'b')
-        M.box('wall_cream', 0, BW, F - .05, F, 2.84, 2.96, 'blr')                                                # 簷下線腳
-        for x, s in ((.02, 1), (BW - .02, -1)): queti(M, x, -2.05, 2.98, s, .8, .42); queti(M, x + s * .1, -2.15, 3.0, -1, .74, .40, 'y', .045)
-        M.X = X @ (Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) if side < 0 else Matrix(((0, -1, 0, BW), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))      # 轉到山牆面：x 沿山牆、y 朝內
-        # 山牆側：小簷與欄板往南折 1.9 m
-        L = 1.9
-        if side < 0: M.X = M.X @ Matrix.Translation((.40, 0, 0)); eave(M, L + .0, FH, 0, .78, y=-.02); balustrade(M, 0, L + .03, -.05, FH - .01, 1, solid=1, ends=(1, 0))
-        else: M.X = M.X @ Matrix.Translation((-2.30, 0, 0)); eave(M, L, FH, .78, 0, y=-.02); balustrade(M, -.03, L, -.05, FH - .01, 1, solid=1, ends=(0, 1))
+            for u, v, t0, t1, o in ((a, b, 2.70, 2.75, .035), (a, a + .05, 2.30, 2.70, .031), (b - .05, b, 2.30, 2.70, .031)): M.box('wall_cream', u, v, -o, 0, t0, t1, 'b')
+        if q < 2: m = BW / 2; M.box('lamp', m - .60, m + .60, -1.16, -1.06, FH - .235, FH - .20); M.box('white', m - .63, m + .63, -1.19, -1.03, FH - .20, FH - .165, 't')
+        M.X = X @ (Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) if side < 0 else Matrix(((0, -1, 0, BW), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))      # 轉到端頭：x 沿山牆、y 朝內
+        L = 2.28                                                                                                # 端頭的小簷與兩片圓角長孔的實心欄板
+        if side < 0: M.X = M.X @ Matrix.Translation((.02, 0, 0)); eave(M, L, FH, 0, .78, y=-.02); balustrade(M, 0, L + .03, -.05, FH - .01, 1, solid=1, ends=(0, 0))
+        else: M.X = M.X @ Matrix.Translation((-2.30, 0, 0)); eave(M, L, FH, .78, 0, y=-.02); balustrade(M, -.03, L, -.05, FH - .01, 1, solid=1, ends=(0, 0))
+        if q == 0:
+            for a in (.16, 1.18): P = [(a + .44 + (.32 if c else -.32) + .075 * cos(t), -.115, FH + .30 + .075 * sin(t)) for c, t in [(k < 9, -pi / 2 + pi * k / 8) if k < 9 else (0, pi / 2 + pi * (k - 9) / 8) for k in range(18)]]; M.tube('stone_post', P + P[:1], .008, 5, cap=False)
         M.X = X
     return fn
 def back(M):
@@ -151,9 +156,20 @@ def calligraphy(M, L):
     for P in (k((590, 215, .03), (650, 195, .10), (700, 165, .13), (735, 125, .09), (757, 92, .01)), k((700, 170, .08), (690, 225, .22), (640, 262, .24), (606, 290, .05)), k((725, 225, .02), (722, 262, .13), (712, 292, .03)), k((490, 185, .05), (545, 172, .16), (570, 205, .18), (560, 245, .03)),
               k((240, 520, .03), (200, 575, .10), (212, 650, .13), (280, 712, .16), (350, 690, .05)), k((330, 520, .05), (430, 498, .13), (530, 505, .16), (565, 575, .24), (560, 660, .22), (545, 745, .20), (590, 825, .24), (640, 800, .13), (668, 758, .01)), k((300, 600, .02), (400, 580, .12), (470, 640, .12), (400, 720, .10), (330, 760, .02)), k((520, 560, .03), (520, 650, .12), (515, 760, .13), (520, 830, .03)),
               k((370, 960, .04), (470, 945, .16), (590, 968, .24), (575, 1030, .20), (540, 1085, .20), (600, 1140, .22), (665, 1180, .20), (692, 1270, .17), (685, 1340, .11), (670, 1392, .01)), k((345, 1105, .03), (400, 1130, .16), (350, 1190, .13), (250, 1240, .10), (180, 1290, .07), (130, 1325, .02)), k((520, 1170, .04), (572, 1215, .16), (580, 1275, .16), (560, 1330, .10), (520, 1375, .02)),
-              k((150, 1340, .06), (155, 1410, .19), (142, 1480, .08)), k((165, 1420, .14), (210, 1350, .18), (262, 1310, .13)), k((262, 1310, .08), (275, 1400, .22), (285, 1480, .14)), k((300, 1360, .13), (322, 1350, .10), (298, 1430, .12)), k((400, 1510, .03), (388, 1570, .12), (415, 1625, .06))): brush(M, P)
+              k((400, 1510, .03), (388, 1570, .12), (415, 1625, .06))): brush(M, P)
     c = k((600, 1645, 0))[0]; M.tube('white_clean', [(c[0] + .42 * cos(t), -.012, c[1] + .24 * sin(t)) for t in (2 * pi * i / 24 for i in range(25))], .035, 6, cap=False)
-    for x in (170, 235, 290, 355): p = k((x, 1665, 0))[0]; M.face('peach', [(p[0] + .26 * cos(t), -.014, p[1] + .16 * sin(t)) for t in (2 * pi * i / 18 for i in range(18))])
+    kai = bpy.data.fonts.load('C:/Windows/Fonts/kaiu.ttf', check_existing=True); cu = bpy.data.curves.new('t', 'FONT'); cu.body = '倦'; cu.font = kai; cu.size = 1.02; cu.offset = .012; cu.resolution_u = (4, 2, 1)[Q()]; cu.align_x = cu.align_y = 'CENTER'; M._bake('white_clean', cu, Matrix.Translation((1.08, -.012, 3.40)) @ Matrix.Rotation(pi / 2, 4, 'X'))       # 照片裡看得清楚的一個字
+    for x in (170, 235, 290, 355): p = k((x, 1790, 0))[0]; M.face('peach', [(p[0] + .26 * cos(t), -.014, p[1] + .16 * sin(t)) for t in (2 * pi * i / 18 for i in range(18))])
+def fittings(M, L):
+    """東山牆上的雜項：南端成束的電線與接線盒、一樓鐵窗、課表牌、北端的管線，南側二樓的白底青綠邊挑簷"""
+    q = Q(); window(M, 5.2, 6.7, 2.14, 2.98, 3, 1, -.004, sill='maroon', bars=True); M.box('white_clean', L - 1.02, L - .50, -.030, -.004, 2.42, 3.04, 'b'); M.box('pl_blue', L - 1.02, L - .50, -.034, -.030, 2.95, 3.04, 'b')
+    if q < 2: [M.box('ward_grey', L - .96, L - (.96 - (.34, .22, .28, .30, .18)[i]), -.032, -.030, 2.86 - i * .085, 2.875 - i * .085, 'b') for i in range(5)]; M.box('yellow', L - .36, L - .28, -.05, -.004, 2.38, 2.66, 'b'); M.box('gym_grey', .28, .62, -.20, -.004, 3.50, 3.74, 'b')
+    for x, h in ((.10, TOP), (.17, TOP)): M.tube('maroon', [(L - x, -.045, B0 - .1), (L - x, -.045, h)], .028, 8, cap=False)
+    r = random.Random(3); n = (9, 4, 0)[q]
+    for i in range(n):                                                                                        # 灰白電線束：沿南緣下來，低處鬆垂後往北拉
+        x = .06 + .035 * i; e = -.03 - .032 * i; P = [(x, e, 5.6)] + [(x + r.uniform(-.05, .05) + .10 * max(0, 2.6 - z), e, z) for z in (4.8, 4.1, 3.5, 2.9, 2.4, 2.0)] + [(.75 + .08 * i, e, 1.62 + r.uniform(-.06, .06)), (1.7 + .1 * i, e, 1.70 + r.uniform(-.05, .05))]; M.tube(('white_clean', 'gym_grey', 'black')[i % 3], St.cat(P, 4), .010 + .004 * (i % 2), 6)
+        x = L - .24 - .02 * i; i < 5 and M.tube(('gym_grey', 'white_clean')[i % 2], St.cat([(x + u, -.03 - .028 * i, z) for u, z in ((0, 4.6), (.04, 4.1), (-.10, 3.7), (.06, 3.5), (0, 3.0), (0, 1.9), (-.3, 1.75), (-.95, 1.72))], 4), .012, 6)
+    X = M.X; M.X = Matrix(); u = X0 + 2.2; M.box('wall_cream', X0, u, Y1 - .1, Y1 + 1.30, B0 + 2.87, B0 + 3.42, 'f'); M.box('eave_teal' if 'eave_teal' in FLAT else 'dado_green', X0 - .02, u + .02, Y1, Y1 + 1.34, B0 + 3.42, B0 + 3.60, 'f'); M.box('maroon', X0, u, Y1, Y1 + 1.30, B0 + 3.60, B0 + 4.02, 'f'); M.X = X
 def ridge(M, a, b, h=.34, w=.13, m='roof_green', tip=0):
     """正脊、垂脊：疊瓦斷面，端部起翹"""
     a, b = V(a), V(b); n = (12, 6, 2)[Q()]; P = [a.lerp(b, i / n) + V((0, 0, tip * max(0, i / n - .72) ** 2 * 12)) for i in range(n + 1)]; d = (b - a); s = V((-d.y, d.x, 0)).normalized(); prof = [(-w, -.1), (-w, h * .45), (-w * 1.25, h * .5), (-w * 1.25, h * .62), (-w * .7, h * .7), (-w * .55, h), (w * .55, h), (w * .7, h * .7), (w * 1.25, h * .62), (w * 1.25, h * .5), (w, h * .45), (w, -.1)] if Q() < 2 else [(-w, -.1), (-w, h), (w, h), (w, -.1)]
@@ -204,15 +220,13 @@ def west(M):
     M.stack('bracket', [(off(rect(X0, X1, Y0 - 1.2, Y1), -.6), TOP), (off(rect(X0, X1, Y0 - 1.2, Y1), -.6), TOP + 1.45)], False)                                    # 屋頂下的閣樓：退縮、深色
     # 一樓綠色牆裙
     [M.box('dado_green', X0 + a, X0 + b, Y0 - .012, Y0, B0, B0 + .80, 'bd') for a, b in free(0, X1 - X0)]
-    for a, e, side in ((0, 1, -1), (NB - 1, NB, 1)): M.box('dado_green', X0 + a * BW, X0 + e * BW, Y0 - 1.955, Y0 - 1.94, B0, B0 + .52, 'bd')
     # 山牆：深紅底，東面有白色書法
     end_door(M, X0); end_door(M, X1 - BW)
-    L = M.edge((X0, Y1), (X0, Y0 - 2.0)); M.box('maroon', 0, L, -.004, .3, -3, TOP + 1.40, 'bdl'); calligraphy(M, L)
+    L = M.edge((X0, Y1), (X0, Y0)); M.box('maroon', 0, L, -.004, .3, -3, TOP + 1.40, 'bdlr'); calligraphy(M, L); fittings(M, L)
     if Q() == 0:
         for i in range(1, 12): x = L * i / 12; M.box('maroon', x - .010, x + .010, -.008, -.004, B0, TOP + 1.4, 'btd')
         for z in range(1, 9): M.box('maroon', 0, L, -.0075, -.004, B0 + z * 1.35 - .008, B0 + z * 1.35 + .008, 'blr')
-    M.box('white', L - 1.45, L - .85, -.12, 0, B0 + .75, B0 + 1.45, 'b'); [M.tube('gym_grey', [(L - x, -.03, B0), (L - x, -.03, B0 + h)], .02, 8) for x, h in ((.62, 2.6), (.72, 1.5))]
-    L = M.edge((X1, Y0 - 2.0), (X1, Y1)); M.box('maroon', 0, L, -.004, .3, -3, TOP + 1.40, 'bdr'); [window(M, 5 + i * 4, 6.6 + i * 4, B0 + f * FH + 1, B0 + f * FH + 2.5, 2, 2, -.004, sill='stone_rail') for f in range(NF) for i in range(2)]
+    L = M.edge((X1, Y0), (X1, Y1)); M.box('maroon', 0, L, -.004, .3, -3, TOP + 1.40, 'bdlr'); [window(M, 2.4 + i * 3.4, 4.0 + i * 3.4, B0 + f * FH + 1, B0 + f * FH + 2.5, 2, 2, -.004, sill='stone_rail') for f in range(NF) for i in range(2)]
     L = M.edge((X1, Y1), (X0, Y1)); M.box('dado_green', 0, L, -.012, 0, B0 - .3, B0, 'bdt'); [M.box('dado_green', L - b, L - a, -.012, 0, B0, B0 + .80, 'bd') for a, b in free(0, L)]; M.box('wall_cream', 0, L, -.12, 0, TOP - .02, TOP + .95, 'bd'); M.X = Matrix()
     hip(M, X0 - 1.15, TX0 + .02, 'roof_brown', False); hip(M, TX1 - .02, X1 + 1.15, 'roof_sage', True); tower(M)
     # 往南的連廊（空拍圖）
@@ -282,11 +296,11 @@ def build(lods, lift):
             elif not TW[0] <= i < TW[1] and (f, i) not in taken: put(f'WestBay_{1 + (i + f) % 2}', x, Y0, z, 0, 1, lift)
             if not TW[0] <= i < TW[1] and (f, i) not in taken: put('WestBack', X0 + (i + 1) * BW, Y1, z, pi, 1, lift)
             if not TW[0] <= i < TW[1] and (i * 3 + f) % 4 == 1: aircon(X0 + (i + 1) * BW - 1.07, Y1 + .30, z + .24, pi, .85, lift)
-    put('WestPavilion', *PAV, 0)
+    put('WestPavilion', *PAV, 0); aircon(X0 - .27, 31.3, 3.35, -pi / 2, .85, lift)                               # 東山牆的室外機
 def walls(floors, lift):
     """障礙物與可走上去的地坪：一樓外廊與教室開放，其餘整塊擋住。回傳教室的排列（見 Cl.place_block）"""
     s = St.solid; f = lambda *a: floors.append([round(v, 3) for v in a]); z = lift + B0; out = [Cl.place_block(X0 + i * BW, Y0, B0, lift, s, f, n, NF) for i, n in BLOCKS]
     e = [X0] + [X0 + v for i, n in BLOCKS for v in (i * BW, (i + 2 * n) * BW)] + [X1]; [s(a, b, Y0, Y1) for a, b in zip(e[::2], e[1::2]) if b - a > .01]
-    s(X0 - .3, X0 + BW, Y0 - 1.98, Y0); s(X1 - BW, X1 + .3, Y0 - 1.98, Y0); s(TX0, TX1, TY - .1, Y1 + 1.6); s(TX0 + 2.6, TX1 - 2.6, Y1, 49.7)                     # 兩端房間、中央樓梯間、往南的連廊
+    s(X0 - .1, X0, Y0, Y1); s(X1, X1 + .1, Y0, Y1); [s(x - .17, x + .17, Y0 - 2.18, Y0 - 1.86) for x in (X0 + .18, X1 - .18, X1 - BW)]; s(TX0, TX1, TY - .1, Y1 + 1.6); s(TX0 + 2.6, TX1 - 2.6, Y1, 49.7)                     # 兩端房間、中央樓梯間、往南的連廊
     [s(X0 + i * BW - .16, X0 + i * BW + .16, Y0 - 2.18, Y0 - 1.86) for i in range(1, NB) if not TW[0] <= i <= TW[1]]; [s(a, b, y - .14, y + .14) for a, b, y in ((21, 34, 24.6), (36.5, 45.2, 23.6), (53.4, 58.0, 23.6), (73.4, 86, 24.4), (89, 109, 24.4))]
     f(X0, X1, Y0 - 2.45, Y0 + .001, z, z, 0); return out

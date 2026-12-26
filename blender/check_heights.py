@@ -32,7 +32,7 @@ def top(P, x, y):
     u, v = np.where(ok, u, -1), np.where(ok, v, -1); h = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6); return float((a[h, 2] + u[h] * (b[h, 2] - a[h, 2]) + v[h] * (c[h, 2] - a[h, 2])).max()) if h.any() else None
 def main():
     every = '-a' in sys.argv; only = [a for a in sys.argv[1:] if a[0] != '-']; pts = points(json.load(open('dsm_data.json', encoding='utf8'))); B = {}; bad = []
-    for f in ('base', 'detail', 'detail2'):
+    for f in ('base', 'base2', 'detail', 'detail2', 'detail3'):
         for n, _, P, _ in load(f'build/{f}.glb'):
             n, _, l = n.partition('__L')
             if l in ('', '0') and n.startswith(PICK) and n not in SKIP and (not only or any(o in n for o in only)): B.setdefault(n, []).append(np.stack([P[..., 0], -P[..., 2], P[..., 1]], -1))

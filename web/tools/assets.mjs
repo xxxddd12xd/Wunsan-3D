@@ -31,8 +31,8 @@ async function textures() {
   const detail = /^(led|bus|banner|flag|nosmoke|posters|sign|solar)/;
   for (const f of readdirSync(SRC)) {
     const m = /^(.+)\.(jpg|png)$/.exec(f); if (!m) continue; const n = m[1], kind = n.endsWith('_n') ? 'normal' : n.endsWith('_arm') || /^grunge/.test(n) || n === 'wear' ? 'data' : 'color';
-    const hi = kind === 'color' ? (/^(concrete|white|beige|granite|aggregate|wash_|bark|ph_|solar|roof)/.test(n) ? 1024 : n === 'bus' ? 3456 : 2048) : n === 'bus_n' ? 2048 : /^(wear|grunge_road)/.test(n) ? 1024 : /^(tile_|brick_|leaf_t|leaf_r|leaf_s|asphalt|paving)/.test(n) && kind === 'normal' ? 1024 : 512;
-    for (const [tier, size] of [['hi', hi], ['lo', kind === 'color' ? (/^leaf_(t|r|s|p)|decals/.test(n) ? 1024 : detail.test(n) ? 1024 : 512) : 256]]) {
+    const hi = kind === 'color' ? (/^(concrete|white|beige|granite|aggregate|wash_|bark|ph_|solar|roof)/.test(n) ? 1024 : n === 'bus' ? 3456 : 2048) : n === 'bus_n' ? 2048 : /^(wear|grunge_road)/.test(n) ? 1024 : /^(tile_|brick_|slate|paver|leaf_t|leaf_r|leaf_s|asphalt|paving)/.test(n) && kind === 'normal' ? 1024 : 512;
+    for (const [tier, size] of [['hi', hi], ['lo', kind === 'color' ? (/^leaf_(t|r|s|p|b)|decals/.test(n) ? 1024 : detail.test(n) ? 1024 : 512) : 256]]) {
       const out = `${OUT}${tier}/${n}.ktx2`; if (existsSync(out) && statSync(out).mtimeMs > statSync(SRC + f).mtimeMs) continue; jobs.push({ src: f, size, kind, tier, out });
     }
   }
@@ -49,7 +49,7 @@ async function textures() {
 async function models() {
   const { NodeIO, Logger } = await import('@gltf-transform/core'), { ALL_EXTENSIONS, EXTMeshoptCompression } = await import('@gltf-transform/extensions'), F = await import('@gltf-transform/functions'), { MeshoptEncoder, MeshoptDecoder } = await import('meshoptimizer');
   await MeshoptEncoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
-  await Promise.all(['base', 'detail', 'detail2', 'vehicles', 'props', 'birds'].map(async n => {
+  await Promise.all(['base', 'base2', 'detail', 'detail2', 'detail3', 'vehicles', 'props', 'birds'].map(async n => {
     const doc = await io.read(ROOT + `../blender/build/${n}.glb`); doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     await doc.transform(F.dedup({ keepUniqueNames: true }), F.weld(), F.join({ keepNamed: true }));
     // 位置用 16 位元：30~100m 的校舍以 14 位元量化誤差達 2~6mm，窗戶與窗簾會打架。超過 100m 的網格維持浮點座標，標線才不會與路面打架；props、birds 也是，著色器要以公尺座標轉動

@@ -1,7 +1,7 @@
 """圖書資訊大樓前往南到高年級大樓（圓塔樓）的柏油路：球場旁的排水帶、上坡與米黃矮牆、坡頂的花台、往跑道的缺口、斑駁的灰色擋土牆、圓塔樓前廣場，以及圓塔樓本身。
 座標同 2_build_scene.py。路面高低在 lib_terrain.py 的 SLOPE／YWALL／GWALL／FORE；這裡的牆都用絕對高度，路面、標線貼著地形。
 參考：排球場（上坡、矮牆端塊、花台擋土牆）、操場旁柏油路（擋土牆與停車格）、高年級大樓1、2（缺口、身障車位、U 型欄、榕樹停車格）、高年級大樓3（圓塔樓門廊）、圖書資訊大樓前（排水帶、人孔蓋）"""
-from lib_mesh import *; import lib_street as St, lib_road as Rd, lib_campus as Cp; window, pipe = Cp.window, Cp.pipe; from lib_terrain import lin, road_z, ywall_x, GAP, GWALL, FORE, TOWER
+from lib_mesh import *; import lib_street as St, lib_road as Rd, lib_campus as Cp; window, pipe = Cp.window, Cp.pipe; from lib_terrain import lin, road_z, ywall_x, rwall_x, GAP, GWALL, FORE, TOWER
 Q = lambda: S.Q; UVS = json.load(open(TEX + 'slope_signs.json', encoding='utf8')); St.UVS.update(UVS)
 CX, CY, CR, CZ = FORE; TOP = CZ + .10                                             # 廣場：圓心、半徑、路面高、鋪面高
 STEP_S = 106.5                                                                    # 大台階的南端（「排球場」右側：台階到此接花台擋土牆）
@@ -12,13 +12,14 @@ STALL, PITCH, STALL_X = 163.2, 5.75, 13.05                                      
 TC_ = TOWER[:2]; TR, TU, TD = 9.2, 7.7, 5.2                                          # 圓塔樓：圓心（空拍圖與官方建物輪廓互相對照）、二樓環形欄板、三樓以上、內筒半徑
 def materials():
     """在 make_flat() 之前呼叫"""
-    mat('wall_stain', 'wall_stain.jpg', scale=1 / 5.12); mat('tile_tower', 'tile_tower.jpg', rough=.5, scale=.5); mat('tile_plaza', 'tile_plaza.jpg', rough=.5, scale=1 / 2.4); mat('tile_rose', 'tile_rose.jpg', rough=.5, scale=1 / 2.4); mat('sign_d', 'sign_d.jpg', rough=.5); mat('decals_slope', 'decals_slope.png', rough=.9, cutout=True)
+    mat('wall_stain', 'wall_stain.jpg', scale=1 / 5.12); mat('tile_tower', 'tile_tower.jpg', rough=.5, scale=.5); mat('tile_brown', 'tile_brown.jpg', rough=.5, scale=.5); mat('tile_plaza', 'tile_plaza.jpg', rough=.5, scale=1 / 2.4); mat('tile_rose', 'tile_rose.jpg', rough=.5, scale=1 / 2.4); mat('sign_d', 'sign_d.jpg', rough=.5); mat('decals_slope', 'decals_slope.png', rough=.9, cutout=True)
 
 # ============ 地面 ============
 def gw_x(y): return lin([(b, a) for a, b in GW], y)
 def road_e(y): return 6.24 if y < 106.9 else ywall_x(y) + .06 if y < GAP[0] else 9.24 if y < GAP[1] else GWALL[1] - .12
 def road_w(y):
     """路面西緣：台階、花台牆腳、停車格外緣、往西的支路、廣場外側水溝、東南側小棟"""
+    if y < 66.9: return rwall_x(y)
     if y <= STEP_S: return 9.55                                                # 鑽到第一階台階底下
     if y < 119.38: return gw_x(y) + .12
     if y < 144: return 20.7
@@ -33,14 +34,14 @@ HATCH = [(22.7, 154.5), (29.3, 154.5), (28.6, 156.5), (24.2, 158.2)]
 def ground(M, sheet, line, arc):
     """M：Ground。面層高度：路面 .022、補丁 .025～.031、標線 .040"""
     rnd = random.Random(150); Z = .040; w = 'paint_white'
-    strip(M, 'asphalt', span(60, 106.9, 4) , road_e, road_w, .022); strip(M, 'asphalt', sorted(set(span(106.9, 119.38, .7) + [106.9])), road_e, road_w, .022); strip(M, 'asphalt', span(119.38, 144, 1.2), road_e, road_w, .022); strip(M, 'asphalt', span(144, 151.4, 1.8), road_e, road_w, .022)
+    strip(M, 'asphalt', span(57.4, 66.9, .5) + span(66.9, 106.9, 4)[1:], road_e, road_w, .022); strip(M, 'asphalt', sorted(set(span(106.9, 119.38, .7) + [106.9])), road_e, road_w, .022); strip(M, 'asphalt', span(119.38, 144, 1.2), road_e, road_w, .022); strip(M, 'asphalt', span(144, 151.4, 1.8), road_e, road_w, .022)
     strip(M, 'asphalt', [151.4, GAP[0]], road_e, lambda y: 41.0, .022); strip(M, 'asphalt', [GAP[0], 156.2], road_e, lambda y: 41.0, .022)
     G = CR + .47; ys = [156.2, CY - G + .001]                                        # 廣場北側到西側的柏油步道、東側沿水溝外緣
     strip(M, 'asphalt', ys, road_e, lambda y: 41.0, .022); Y = [CY - G * cos(radians(a)) for a in range(0, 91, 5)]; Y = sorted([y for y in Y if abs(y - GAP[1]) > .3] + [GAP[1]]); strip(M, 'asphalt', Y, road_e, lambda y: arc_x(y, G), .022)
     strip(M, 'asphalt', [CY - G * cos(radians(a)) for a in range(0, 41, 5)], lambda y: arc_x(y, G, 1), lambda y: 41.0, .022)
-    strip(M, 'asphalt', [CY + G * sin(radians(a)) for a in range(0, 61, 6)], road_e, lambda y: arc_x(y, G), .022); strip(M, 'asphalt', span(CY + G * sin(radians(60)), 188, 2.6), road_e, lambda y: 24.5, .022); strip(M, 'asphalt', span(188, 212, 4), road_e, lambda y: 19.15, .022); strip(M, 'asphalt', span(212, 226, 1.4), lambda y: mix(road_e(212), 13.4, sstep(212, 217, y)), lambda y: 19.15 - 2.6 * sstep(213, 226, y), .022)      # 擋土牆尾端：路面收窄成小徑
+    strip(M, 'asphalt', [CY + G * sin(radians(a)) for a in range(0, 61, 6)], road_e, lambda y: arc_x(y, G), .022); strip(M, 'asphalt', span(CY + G * sin(radians(60)), 182.45, 1.2), road_e, lambda y: 26.4, .022); strip(M, 'asphalt', span(182.45, 194.7, 4), road_e, lambda y: 20.25, .022); strip(M, 'asphalt', span(194.7, 212, 4), road_e, lambda y: 19.15, .022); strip(M, 'asphalt', span(212, 219, 1.4), road_e, lambda y: mix(19.15, 13.2, sstep(211, 225, y)), .022); strip(M, 'asphalt', span(219, 224.95, 1.2), lambda y: mix(10.62, 9.98, (y - 219) / 5.8), lambda y: mix(19.15, 13.2, sstep(211, 225, y)), .022)      # 收窄後通到操場後方的小門（lib_backgate.py）
     # 球場與路之間的水泥排水帶（「圖書資訊大樓前」）：表面剝落、邊緣不齊
-    e = lambda y: 5.47 + .025 * sin(y * 3.1) + .02 * sin(y * 7.7); ys = span(60, 106.9, .42); strip(M, 'concrete', ys, e, lambda y: 6.24, .034); strip(M, 'concrete_dark', ys, lambda y: 6.19 + .03 * sin(y * 5.3), lambda y: 6.30 + .035 * sin(y * 4.1 + 1), .037)
+    e = lambda y: 5.47 + .025 * sin(y * 3.1) + .02 * sin(y * 7.7); ys = span(57.4, 106.9, .42); strip(M, 'concrete', ys, e, lambda y: 6.24, .034); strip(M, 'concrete_dark', ys, lambda y: 6.19 + .03 * sin(y * 5.3), lambda y: 6.30 + .035 * sin(y * 4.1 + 1), .037)
     # 廣場：白色方磚、粉紅與深灰的拼花、粉紅磚收邊、水溝
     n = 96; pt = lambda r, i: (CX + r * cos(2 * pi * i / n), CY + r * sin(2 * pi * i / n))
     for a, b in ((0, 4), (4, 8), (8, CR - .30)):
@@ -63,7 +64,7 @@ def ground(M, sheet, line, arc):
     # 補丁：淺色水泥、新舊柏油
     def rag(x, y, a, b, m, z, j=.12, n=54): M.face(m, [(x + (a * (1 + rnd.uniform(-j, j))) * cos(2 * pi * i / n), y + (b * (1 + rnd.uniform(-j, j))) * sin(2 * pi * i / n), z) for i in range(n)])
     rag(21.0, 157.4, 2.3, 1.0, 'concrete', .0255, .10); rag(18.7, 155.3, 1.5, 1.05, 'concrete', .0285, .12); rag(17.2, 152.6, 1.05, 1.7, 'concrete', .0255, .14)
-    for x, y, a, b, r, m, z in ((7.6, 91.5, 1.5, 3.2, .02, 'asphalt_old', .025), (8.2, 65.5, 1.3, 2.6, 0, 'asphalt_new', .025), (7.4, 112.5, 1.8, 2.6, .05, 'asphalt_new', .025), (13.6, 127, 1.1, 5.5, .02, 'asphalt_old', .025), (12.9, 137.5, 1.4, 2.4, 0, 'asphalt_new', .025), (15.4, 166, 2.6, 1.4, .1, 'asphalt_old', .025), (16.2, 175.5, 1.0, 9.0, .01, 'asphalt_new', .025), (14.8, 196, 2.0, 3.0, 0, 'asphalt_old', .025), (33.6, 153.6, 2.4, 1.2, .04, 'asphalt_new', .025)): M.face(m, [(*p, z) for p in Rd.rag(Rd.box(x, y, a, b, r))])
+    for x, y, a, b, r, m, z in ((7.6, 91.5, 1.5, 3.2, .02, 'asphalt_old', .025), (7.25, 62.6, .62, 2.6, 0, 'asphalt_new', .025), (7.4, 112.5, 1.8, 2.6, .05, 'asphalt_new', .025), (13.6, 127, 1.1, 5.5, .02, 'asphalt_old', .025), (12.9, 137.5, 1.4, 2.4, 0, 'asphalt_new', .025), (15.4, 166, 2.6, 1.4, .1, 'asphalt_old', .025), (16.2, 175.5, 1.0, 9.0, .01, 'asphalt_new', .025), (14.8, 196, 2.0, 3.0, 0, 'asphalt_old', .025), (33.6, 153.6, 2.4, 1.2, .04, 'asphalt_new', .025)): M.face(m, [(*p, z) for p in Rd.rag(Rd.box(x, y, a, b, r))])
     # 草島與榕樹樹穴
     for x, y, a, b, m in ((17.7, 147.6, 1.75, 2.3, 'grass'), (24.0, 148.9, .95, .95, 'soil')): rag(x, y, a, b, m, .034, .05, 28)
 def decals(M):
@@ -191,53 +192,62 @@ def tile_bed(M, P, tops, soil, ins):
         if q == 0: [M.box('black', x - .004, x + .004, -.052, .272, t + .02, t + .1255, 'd') for x in (L / 2,)]
     M.X = Matrix(); M.face('soil', [(*p, soil) for p in ins])
 BEAN = [(31.55 + 1.55 * cos(t) * (1 + .10 * cos(2 * t)), 160.35 + (.62 + .12 * cos(t)) * sin(t)) for t in (2 * pi * i / 60 for i in range(60))]
-R_WALL, L_WALL = ((37.6, 160.45), (33.6, 157.55)), ((24.6, 183.4), (29.8, 181.4))
+R_WALL, L_WALL = ((37.6, 160.45), (33.6, 157.55)), ((26.45, 182.7), (29.8, 181.4))
 def props(M):
     """廣場周圍：曲線花壇、兩側花台、標誌立牌、機車旁的水泥塊"""
     q = Q(); B = BEAN if q < 2 else BEAN[::4]; M.stack('concrete', [(B, CZ), (B, CZ + .28), (off(B, -.03), CZ + .33), (off(B, -.17), CZ + .33), (off(B, -.19), CZ + .26)], False); M.face('soil', [(*p, CZ + .27) for p in off(B, -.18)])
     tile_bed(M, R_WALL, [CZ + v for v in (1.36, 1.16, .94, .72)], CZ + .55, [(37.6, 160.2), (33.7, 157.4), (34.4, 156.5), (48.9, 156.5), (48.9, 160.2)]); L = M.edge((33.6, 157.55), (34.3, 156.4)); M.box('tile_tower', 0, L, 0, .2, CZ - .8, CZ + .66); M.box('concrete_dark', -.04, L + .04, -.04, .24, CZ + .66, CZ + .76); M.X = Matrix(); M.box('tile_tower', 34.2, 48.95, 156.35, 156.55, CZ - .9, CZ + .50); M.box('concrete_dark', 34.15, 48.95, 156.31, 156.59, CZ + .50, CZ + .59)
-    tile_bed(M, L_WALL, [CZ + .95, CZ + 1.15], CZ + .82, [(24.7, 183.6), (29.9, 181.6), (31.5, 184.0), (31.5, 187.6), (24.7, 187.6)]); M.box('tile_tower', 24.5, 24.72, 183.4, 187.9, CZ - 1.8, CZ + .95); M.box('concrete_dark', 24.46, 24.76, 183.36, 187.9, CZ + .95, CZ + 1.05); M.box('tile_tower', 29.6, 30.15, 181.15, 181.7, CZ - .5, CZ + 1.42); M.box('concrete_dark', 29.55, 30.20, 181.1, 181.75, CZ + 1.42, CZ + 1.54); M.box('tile_tower', 31.3, 31.52, 184.2, 187.9, CZ - 2.2, CZ + .95); M.box('concrete_dark', 31.26, 31.56, 184.16, 187.9, CZ + .95, CZ + 1.05)
+    tile_bed(M, L_WALL, [CZ + .95, CZ + 1.15], CZ + .82, [(26.5, 182.9), (29.9, 181.6), (31.5, 184.0), (31.5, 186.95), (26.5, 186.95)]); M.box('tile_tower', 29.6, 30.15, 181.15, 181.7, CZ - .5, CZ + 1.42); M.box('concrete_dark', 29.55, 30.20, 181.1, 181.75, CZ + 1.42, CZ + 1.54); M.box('tile_tower', 31.3, 31.52, 184.2, 186.95, CZ - 2.2, CZ + .95); M.box('concrete_dark', 31.26, 31.56, 184.16, 186.95, CZ + .95, CZ + 1.05)
+    [M.tube('hole_dark', [(mix(L_WALL[0][0], L_WALL[1][0], (i + .5) / 6) + .02, mix(L_WALL[0][1], L_WALL[1][1], (i + .5) / 6) + .05, CZ + .16), (mix(L_WALL[0][0], L_WALL[1][0], (i + .5) / 6) - .014, mix(L_WALL[0][1], L_WALL[1][1], (i + .5) / 6) - .036, CZ + .15)], .026, 9) for i in range(6)] if q < 2 else None      # 花台洩水孔
     post_sign(M, 33.05, 156.85, 'no_park', .50, .80, CZ + 1.86, atan2_(33.05, 156.85, 25, 164), CZ); post_sign(M, 30.4, 151.35, 'disabled', .30, .60, Tn.H(30.4, 151.35) + 1.75, atan2_(30.4, 151.35, 25, 162), Tn.H(30.4, 151.35))
     z = Tn.H(18.9, 149.9); M.stack('concrete', [(rect(18.4, 19.4, 149.6, 150.2, .05), z - .05), (rect(18.4, 19.4, 149.6, 150.2, .05), z + .16), (rect(18.44, 19.36, 149.64, 150.16, .05), z + .19)])
 def atan2_(x, y, u, v): return math.atan2(v - y, u - x)
 
 # ============ 高年級大樓的圓塔樓 ============
 def tower(M):
-    """「高年級大樓3」：架空門廊、寬大的二樓環形欄板、三樓整圈方格窗、四樓透空環廊；頂上是內縮的梯間（「排球場」遠處）。M.lift = 廣場鋪面高"""
+    """「高年級大樓3」：架空門廊、寬大的二樓環形欄板、三樓整圈方格窗、四樓透空環廊；頂上是內縮的褐磚圓筒與外翻的大帽簷（「高年級大樓4」；各層高度也由它反算）。M.lift = 廣場鋪面高"""
     q = Q(); n = (140, 48, 22)[q]; (cx, cy), T = TC_, 'tile_tower'; pt = lambda a, r, z: (cx + r * cos(a), cy + r * sin(a), z); A = [2 * pi * i / n for i in range(n + 1)]
-    def band(m, r, z0, z1, r1=None, inner=False, a0=0, k=1):                      # 環面；r1 讓上緣內外傾；磁磚依弧長鋪
+    def band(m, r, z0, z1, r1=None, inner=False, gap=None, k=1):                      # 環面；r1 讓上緣內外傾；磁磚依弧長鋪
         r1 = r if r1 is None else r1; s = SCALE.get(m, 1)
         for i in range(n):
+            if gap and gap[0] < math.degrees(A[i] + pi / n) - 360 < gap[1]: continue                      # 往磚色大樓的走廊口
             for j in range(k):
                 u, v = mix(z0, z1, j / k), mix(z0, z1, (j + 1) / k); f = [pt(A[i], mix(r, r1, j / k), u), pt(A[i + 1], mix(r, r1, j / k), u), pt(A[i + 1], mix(r, r1, (j + 1) / k), v), pt(A[i], mix(r, r1, (j + 1) / k), v)]; w = [(A[i + e] * r * s, z * s) for e, z in ((0, u), (1, u), (1, v), (0, v))]; M.face(m, f[::-1] if inner else f, w[::-1] if inner else w, smooth=True)
-    def disc(m, r0, r, z, up=True):
-        for i in range(n): f = [pt(A[i], r0, z), pt(A[i], r, z), pt(A[i + 1], r, z), pt(A[i + 1], r0, z)] if r0 else [pt(0, 0, z), pt(A[i], r, z), pt(A[i + 1], r, z)]; M.face(m, f if up else f[::-1])
-    def cope(r, z, d=.34): band('concrete_dark', r + .06, z, z + .22); band('concrete_dark', r + .06, z + .22, z + .25, r + .03); disc('concrete_dark', r - d, r + .03, z + .25); disc('concrete_dark', r, r + .06, z, False); band('concrete_dark', r - d, z - .02, z + .25, inner=True)
-    W = 'wall_cream'; F2, F3, F4, RF = 3.75, 7.25, 10.75, 14.05                       # 各層樓板底
-    band('brick_tan', TD, -1.6, F2); band('concrete', TR - .2, -.9, -.02); disc('concrete', 0, TR - .2, -.02)                                            # 門廊內筒
-    band(W, TR + .10, F2 - .12, F2 + .32); disc(W, TD, TR + .10, F2 - .12, False); disc(W, TR, TR + .10, F2 + .32); band(W, TR - .03, F2 + .32, F2 + .42); band(T, TR, F2 + .42, F2 + 2.05); disc(T, TR - .03, TR, F2 + .42, False); cope(TR, F2 + 2.05); band(W, TR - .28, F2 + .5, F2 + 2.05, inner=True); disc('concrete', TD, TR - .28, F2 + .50)      # 二樓環形欄板
-    band(W, TD + .4, F2 + .5, F3)
-    band(W, TU + .10, F3 - .05, F3 + .30); disc(W, TD, TU + .10, F3 - .05, False); disc(W, TU, TU + .10, F3 + .30); band(T, TU, F3 + .30, F3 + 1.30)
-    z0, z1 = F3 + 1.30, F3 + 2.95; band('win_dark', TU - .10, z0, z1); disc(W, TU - .12, TU + .04, z0); band(W, TU + .04, z0 - .08, z0); disc(W, TU - .12, TU, z1, False)      # 三樓方格窗
-    band(T, TU, z1, F4 + 1.25); cope(TU, F4 + 1.25); band(W, TU - .28, F4 + .2, F4 + 1.25, inner=True); disc('concrete', 0, TU - .28, F4 + .2)
-    band(W, TD - .6, F4 + .2, RF); disc(W, 0, TU + .02, RF, False); band(W, TU + .06, RF - .05, RF + .22); disc(W, TU, TU + .06, RF - .05, False); disc(W, TU, TU + .06, RF + .22); band(T, TU, RF + .22, RF + 1.0); cope(TU, RF + 1.0); disc('concrete', 0, TU - .25, RF + .55); band(W, TU - .30, RF + .5, RF + 1.0, inner=True)      # 四樓環廊與屋頂
-    band('brick_tan', 4.4, RF + .5, RF + 3.0); band('concrete_dark', 4.75, RF + 3.0, RF + 3.35); disc('concrete_dark', 0, 4.75, RF + 3.0, False); band('roof_brown', 4.75, RF + 3.35, RF + 3.9, 3.0); disc('roof_brown', 0, 3.0, RF + 3.9)
+    def disc(m, r0, r, z, up=True, gap=None):
+        for i in range(n):
+            if gap and gap[0] < math.degrees(A[i] + pi / n) - 360 < gap[1]: continue
+            f = [pt(A[i], r0, z), pt(A[i], r, z), pt(A[i + 1], r, z), pt(A[i + 1], r0, z)] if r0 else [pt(0, 0, z), pt(A[i], r, z), pt(A[i + 1], r, z)]; M.face(m, f if up else f[::-1])
+    def cope(r, z, d=.34, gap=None): c = 'concrete_dark'; band(c, r + .06, z, z + .22, gap=gap); band(c, r + .06, z + .22, z + .25, r + .03, gap=gap); disc(c, r - d, r + .03, z + .25, gap=gap); disc(c, r, r + .06, z, False, gap); band(c, r - d, z - .02, z + .25, inner=True, gap=gap)
+    W = 'wall_cream'; F2, F3, F4, RF = FLO                                        # 各層樓板底
+    band('tile_brown', TD, -1.6, F2); band('concrete', TR - .2, -.9, -.02); disc('concrete', 0, TR - .2, -.02)                                            # 門廊內筒
+    band(W, TR + .10, RB, RB + .30); disc(W, TR - .32, TR + .10, RB, False); band(W, TR - .32, RB, F2 - .12, inner=True); disc(W, TD, TR - .32, F2 - .12, False); disc(W, TR, TR + .10, RB + .30); band(W, TR - .03, RB + .30, RB + .40); band(T, TR, RB + .40, RT, gap=GR); disc(T, TR - .03, TR, RB + .40, False); cope(TR, RT, gap=GR); band(W, TR - .28, F2 + .12, RT, inner=True, gap=GR); disc('concrete', TD, TR - .28, F2 + .12)      # 二樓環形欄板
+    band('tile_brown', TD + .4, F2 + .12, F3)
+    band(W, TU + .10, F3 - .05, F3 + .30); disc(W, TD, TU + .10, F3 - .05, False); disc(W, TU, TU + .10, F3 + .30); band(T, TU, F3 + .30, F3 + 1.30, gap=GU)
+    z0, z1 = F3 + 1.30, F3 + 2.95; band('win_dark', TU - .10, z0, z1, gap=GU); disc(W, TU - .12, TU + .04, z0); band(W, TU + .04, z0 - .08, z0); disc(W, TU - .12, TU, z1, False)      # 三樓方格窗
+    band(T, TU, z1, F4 + 1.25, gap=GU); cope(TU, F4 + 1.25, gap=GU); band(W, TU - .28, F4 + .2, F4 + 1.25, inner=True, gap=GU); disc('concrete', 0, TU - .28, F4 + .2)
+    band('tile_brown', TD - .6, F4 + .2, RF); disc(W, 0, TU + .02, RF, False); band(W, TU + .06, RF - .05, RF + .22); disc(W, TU, TU + .06, RF - .05, False); disc(W, TU, TU + .06, RF + .22); band(T, TU, RF + .22, PT); cope(TU, PT); disc('concrete', 0, TU - .25, RF + .55); band(W, TU - .30, RF + .5, PT, inner=True)      # 四樓環廊與屋頂
+    band('tile_brown', 3.9, RF + .5, RF + 3.7); C = [(3.9, 3.7), (3.98, 3.86), (4.16, 4.04), (4.42, 4.20), (4.72, 4.32), (4.80, 4.40), (4.80, 4.72)]          # 屋頂圓筒與外翻的帽簷（「高年級大樓4」「操場後方小門」）
+    for (r0, a), (r1, b) in zip(C, C[1:]): band('concrete_dark', r0, RF + a, RF + b, r1)
+    disc('concrete_dark', 4.45, 4.80, RF + 4.72); band('concrete_dark', 4.45, RF + 4.40, RF + 4.72, inner=True); disc('concrete', 0, 4.45, RF + 4.40)
     def rib(a, m, r0, r1, z0, z1, w, skip=''):                                          # 朝外的直條：窗框、樑
         e, s = V((cos(a), sin(a), 0)), V((-sin(a), cos(a), 0)); X = M.X; M.X = X @ Matrix(((e.x, s.x, 0, cx), (e.y, s.y, 0, cy), (0, 0, 1, 0), (0, 0, 0, 1))); M.box(m, r0, r1, -w / 2, w / 2, z0, z1, skip); M.X = X
     nw = 42
-    for i in range(nw): rib(2 * pi * i / nw, 'white_clean', TU - .11, TU - .01, z0, z1, .10 if i % 3 else .20)
+    hid = lambda a: GU[0] + 1 < math.degrees(a) - 360 < GU[1] - 1
+    for i in range(nw): hid(2 * pi * i / nw) or rib(2 * pi * i / nw, 'white_clean', TU - .11, TU - .01, z0, z1, .10 if i % 3 else .20)
     if q < 2:
-        for h, r in ((z0 + .02, .05), (z0 + .80, .04), (z1 - .06, .05)): band('white_clean', TU - .035, h, h + r); disc('white_clean', TU - .10, TU - .035, h + r); disc('white_clean', TU - .10, TU - .035, h, False)
-        for i in range(nw): a = 2 * pi * (i + .5) / nw; i % 5 == 2 and rib(a, 'white_clean', TU - .05, TU + .16, z0 + .84, z0 + .87, 1.0)                 # 推開的氣窗
+        for h, r in ((z0 + .02, .05), (z0 + .80, .04), (z1 - .06, .05)): band('white_clean', TU - .035, h, h + r, gap=GU); disc('white_clean', TU - .10, TU - .035, h + r, gap=GU); disc('white_clean', TU - .10, TU - .035, h, False, GU)
+        for i in range(nw): a = 2 * pi * (i + .5) / nw; i % 5 == 2 and not hid(a) and rib(a, 'white_clean', TU - .05, TU + .16, z0 + .84, z0 + .87, 1.0)                 # 推開的氣窗
     seg = (22, 14, 8)[q]
     for i in range(12): a = radians(12 + i * 30); x, y, _ = pt(a, TR - 1.25, 0); cc = [(2 * pi * k / seg) for k in range(seg + 1)]; [M.face(T, [(x + .40 * cos(b), y + .40 * sin(b), h0) for b, h0 in ((s, -1.6), (t, -1.6), (t, F2 - .1), (s, F2 - .1))], [(s * .2, -.8), (t * .2, -.8), (t * .2, F2 / 2), (s * .2, F2 / 2)], smooth=True) for s, t in zip(cc, cc[1:])]; rib(a, W, TD, TR - .15, F2 - .48, F2 - .12, .30)
     for i in range(8):
         a = radians(20 + i * 45)
-        for r, h0, h1 in ((TU - .5, F4 + .2, RF), (TR - 1.0, F2 + .5, F3)): M.tube(W, [pt(a, r, h0), pt(a, r, h1)], .19, 12)
+        for r, h0, h1 in ((TU - .5, F4 + .2, RF), (TR - 1.0, F2 + .12, F3)): M.tube(W, [pt(a, r, h0), pt(a, r, h1)], .19, 12)
     for i in range(12):                                                        # 二、四樓內筒的門窗
-        a = 2 * pi * (i + .5) / 12; rib(a, 'win_dark', TD + .38, TD + .42, F2 + 1.35, F2 + 2.75, 1.5); q < 2 and [rib(a + s, 'white_clean', TD + .38, TD + .46, F2 + 1.30, F2 + 2.80, .06, 'l') for s in (-.12, 0, .12)]; i % 2 and rib(a, 'win_dark', TD - .62, TD - .58, F4 + .5, F4 + 2.5, 1.1)
+        a = 2 * pi * (i + .5) / 12; rib(a, 'win_dark', TD + .38, TD + .42, F2 + 1.05, F2 + 2.45, 1.5); q < 2 and [rib(a + s, 'white_clean', TD + .38, TD + .46, F2 + 1.0, F2 + 2.50, .06, 'l') for s in (-.12, 0, .12)]; i % 2 and rib(a, 'win_dark', TD - .62, TD - .58, F4 + .5, F4 + 2.5, 1.1)
+    a = radians(-98); rib(a, 'white_clean', 3.86, 3.96, RF + 1.75, RF + 3.35, 1.45); q < 2 and [rib(a, 'gym_grey', 3.95, 3.985, RF + 1.85 + i * .145, RF + 1.90 + i * .145, 1.25) for i in range(10)]          # 屋頂圓筒的白色百葉門
+    a = radians(-84); rib(a, 'ac_white', TU + .10, TU + .48, F3 + .34, F3 + 1.02, .86); q < 2 and rib(a, 'steel_dark', TU, TU + .50, F3 + .26, F3 + .33, .92); q == 0 and [rib(a, 'steel_dark', TU + .48, TU + .488, F3 + .42 + i * .09, F3 + .44 + i * .09, .60) for i in range(6)]          # 三樓窗下的冷氣
     # 門廊正面（朝廣場）：磚色平牆、公布欄、港灣大圖、橫匾
-    a = math.atan2(164.0 - cy, 25.0 - cx); e = V((cos(a), sin(a))); s = V((-e.y, e.x)); o = V((cx, cy)) + e * (TD + .10); L = M.edge(o - s * 3.1, o + s * 3.1); M.box('brick_tan', 0, L, 0, .9, -.1, F2 - .1)
+    a = math.atan2(164.0 - cy, 25.0 - cx); e = V((cos(a), sin(a))); s = V((-e.y, e.x)); o = V((cx, cy)) + e * (TD + .10); L = M.edge(o - s * 3.1, o + s * 3.1); M.box('tile_brown', 0, L, 0, .9, -.1, F2 - .1)
     f = lambda key, x0, x1, z0, z1, y: (lambda m, a, b, c, d: M.face(m, [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], [(a, b), (c, b), (c, d), (a, d)]))(*UVS[key])
     f('notice', .75, 5.45, 1.55, 2.54, -.075); f('harbor', .70, 5.50, .48, 1.42, -.055); f('lintel', 1.6, 4.6, 2.80, 3.13, -.045)
     for (x0, x1, z0, z1, y) in ((.75, 5.45, 1.55, 2.54, -.07), (.70, 5.50, .48, 1.42, -.05), (1.6, 4.6, 2.80, 3.13, -.04)): M.box('steel_dark', x0, x1, y, 0, z0, z1, 'b')
@@ -250,6 +260,46 @@ def tower(M):
     for i in range(6): a = radians(42 + i * 60); x, y, _ = pt(a, TD + 1.5, 0); M.box('lamp', x - .30, x + .30, y - .30, y + .30, F2 - .20, F2 - .121, 't'); M.box('white_clean', x - .33, x + .33, y - .33, y + .33, F2 - .17, F2 - .121, 't')          # 吸頂燈
     x, y, _ = pt(math.atan2(-7.6, -5.6), TR - .8, 0); M.box('white_clean', x - .05, x + .05, y - .05, y + .05, F2 - .30, F2 - .12); M.tube('white_clean', [(x, y, F2 - .34), (x - .22, y - .16, F2 - .40)], .05, 14); M.tube('black', [(x - .22, y - .16, F2 - .40), (x - .226, y - .164, F2 - .402)], .038, 14)      # 監視器
     for i in range(nw): a = 2 * pi * (i + .5) / nw; rib(a, 'concrete', TU + .0, TU + .045, z0 - .10, z0 - .06, 1.1)
+
+# ============ 圓塔樓與兩側校舍的連接（「操場空拍1」） ============
+FLO = (3.75, 7.25, 10.75, 14.05)                                                 # 二、三、四樓與屋頂的樓板底（自廣場鋪面起算）
+RB, RT, PT = 3.03, 4.77, 15.40                                                   # 二樓環形欄板的底、壓頂底，屋頂女兒牆的壓頂底（「高年級大樓4」；欄板底低於樓板，從外面看得到垂下的邊）
+LN, LM, LS, LW = 169.8, 172.0, 173.8, 49.42                                       # 往磚色大樓的走廊：北緣欄板、內牆、南緣、大樓東山牆
+GR, GU = (-34.5, -7.6), (-42.6, -9.0)                                             # 走廊口在環形欄板上的角度
+def links(M):
+    """圓塔樓各層的白色欄板切線往西直通磚色大樓，欄板間是透空走廊；南側以兩層的橋樓接南棟。M.lift = 廣場鋪面高"""
+    q = Q(); cx, cy = TC_; F2, F3, F4, RF = FLO; T, W, c = 'tile_tower', 'wall_cream', 'concrete_dark'; xo = lambda r, y: cx + math.sqrt(r * r - (y - cy) ** 2) - .12; xr, xu = xo(TR, LN), xo(TU, LN)
+    def cope(x0, y0, y1, z, x1=LW): M.box(c, x0, x1, y0, y1, z + .004, z + .254, 'lr')
+    # 內側房間與走廊樓板
+    M.box(W, cx + TD, LW, LM, LS - .02, -1.6, RF, 'tdr')
+    for f, r in ((F2, TR), (F3, TU), (F4, TU)): x = xo(r, LN); M.box(W, x, LW, LN + (.05 if f == F2 else -.10), LM + .02, f - .12 if f == F2 else f - .05, f + (.10 if f == F2 else .30), 'lr'); z = f + (.125 if f == F2 else .505); M.face('concrete', [(cx + TD, LN + .25, z), (LW, LN + .25, z), (LW, LM, z), (cx + TD, LM, z)])
+    # 北緣欄板：與圓環同高、同一種橫貼磁磚
+    M.box(W, xr, LW, LN - .10, LN + .30, RB, RB + .30, 'lr'); M.box(W, xr, LW, LN + .03, LN + .28, RB + .30, RB + .40, 'tdlr'); M.box(T, xr, LW, LN, LN + .28, RB + .40, RT, 'tlr'); cope(xr, LN - .06, LN + .34, RT); M.box(T, xu, LW, LN, LN + .28, F3 + .30, F3 + 1.30, 'tdlr'); cope(xu, LN - .05, LN + .33, F3 + 1.30); M.box(T, xu, LW, LN, LN + .28, F3 + 2.955, F4 + 1.25, 'tlr'); cope(xu, LN - .06, LN + .34, F4 + 1.25)
+    M.box(W, xu, LW, LN - .06, LS, RF - .05, RF + .22, 'lr'); M.box(T, xu, LW, LN, LS, RF + .22, RF + .60, 'lrd'); M.box(T, xu, LW, LN, LN + .3, RF + .60, PT, 'tlrd'); cope(xu, LN - .06, LN + .34, PT); M.box(T, xo(TU, LS), LW, LS - .3, LS, RF + .60, PT, 'tlrd'); cope(xo(TU, LS), LS - .34, LS + .06, PT)
+    # 走廊的柱與內牆門窗
+    for x in (44.7, 47.2): M.box(W, x - .16, x + .16, LN + .30, LN + .62, -1.6, F2 - .12, 'td'); [M.box(W, x - .14, x + .14, LN + .30, LN + .58, a, b, 'td') for a, b in ((F2 + .12, F3 - .05), (F3 + .3, F4 - .05), (F4 + .3, RF - .05))]
+    L = M.edge((43.0, LM), (LW, LM)); w = 'win_dark'
+    for f in (F2 + .12, F3 + .5, F4 + .5):
+        window(M, .5, 2.9, f + 1.0, f + 2.35, 4, 2, 0, w, 'gym_grey'); window(M, 4.55, L - .25, f + 1.0, f + 2.35, 3, 2, 0, w, 'gym_grey'); M.box('door_dark', 3.2, 4.2, -.05, 0, f, f + 2.15, 'bd'); q < 2 and [M.box('gym_grey', a, b, -.07, 0, f, f + 2.21, 'bd') for a, b in ((3.14, 3.2), (4.2, 4.26))]; q < 2 and M.box('win_dark', 3.45, 3.95, -.06, -.05, f + 1.2, f + 1.95, 'b')
+    window(M, .8, 5.6, .9, 2.4, 6, 2, 0, w, 'gym_grey')
+    L = M.edge((LW, LS), (43.6, LS))                                               # 南面
+    for f in (F3 + .5, F4 + .5): window(M, .5, 2.6, f + .9, f + 2.3, 3, 2, 0, w, 'gym_grey'); window(M, 3.1, 5.0, f + .9, f + 2.3, 3, 2, 0, w, 'gym_grey')
+    M.X = Matrix(); M.box(W, xo(TU, LS), LW, LS - .03, LS, F3 + .3, RF, 'lrtd')
+    # 南緣兩層的側廊，外緣沿圓環轉到東南
+    n = (14, 7, 4)[q]; O = [(cx + 10.35 * cos(a), cy + 10.35 * sin(a)) for a in (radians(4.4 + 40.6 * i / n) for i in range(n + 1))]; I = [(cx + 9.1 * cos(a), cy + 9.1 * sin(a)) for a in (radians(45 - 45 * i / n) for i in range(n + 1))]
+    P = [(45.9, LS - .02), (LW, LS - .02), (LW, 175.8), *O, *I]; ring = lambda m, d, a, b, cap: M.stack(m, [(off(P, d), a), (off(P, d), b)], cap)
+    ring(W, 0, -1.6, RB, False); ring(W, .10, RB, RB + .30, True); ring(T, 0, RB + .30, RT, False); ring(c, .06, RT, RT + .25, True)
+    L = M.edge((LW, 175.8), O[0]); window(M, .4, L - .3, .9, 2.4, 3, 2, 0, w, 'gym_grey'); M.X = Matrix()
+    # 接南棟的橋樓：兩層，屋頂與南棟走廊的屋頂欄板同高；東面二樓靠南棟有一扇小窗（「高年級大樓4」），其餘推估
+    B = [(39.3, 182.2), (43.8, 178.6), (43.8, 187.2), (39.3, 187.2)]; e = F3 - .21; M.stack(W, [(B, -2), (B, e + .1)]); M.stack(T, [(off(B, .03), e + .1), (off(B, .03), e + .75)], False); M.face('concrete', [(*p, e + .12) for p in off(B, -.22)]); M.stack(W, [(off(B, -.22), e + .75), (off(B, -.22), e + .12)], False); M.stack(c, [(off(B, .09), e + .75), (off(B, .09), e + .98), (off(B, -.24), e + .98), (off(B, -.24), e + .75)], False)
+    for a, b in ((B[1], B[2]), (B[3], B[0])):
+        L = M.edge(a, b); k = L - 4.4 if a == B[1] else .5
+        for f in (.1, F2 + .12):
+            if f > 1: M.box(W, 0, L, -.10, 0, RB, RB + .30, 'b'); M.box(T, 0, L, -.05, 0, RB + .30, RT, 'b'); M.box(c, 0, L, -.11, 0, RT, RT + .12, 'b')
+            if a == B[1]: window(M, k, k + 1.8, f + 1.4, f + 2.75, 3, 2, 0, w, None); window(M, k + 2.2, k + 4.0, f + 1.4, f + 2.75, 3, 2, 0, w, None)
+            else: window(M, .35, 1.15, f + 2.05, f + 2.85, 2, 1, 0, w, None); window(M, 2.6, 3.4, f + 2.05, f + 2.85, 2, 1, 0, w, None)
+        pipe(M, .15 if a == B[1] else L - .15, -1, F3 - .4, 0, 'white_clean', .05)
+    M.X = Matrix()
 
 # ============ 停車格後方的端樓南面（「高年級大樓1、2」） ============
 def annex_south(M):
@@ -290,7 +340,7 @@ RAILS = range(17)
 def rail_at(i): return radians(178 + i * 7.6)
 def build():
     lods('Slope_Walls', lambda M: (grey_wall(M), yellow_wall(M), bed_wall(M)), 'Surroundings', 0)
-    lods('Slope_Props', props, 'Props', .006); lods('Campus_Tower', tower, 'Buildings', 0, lift=TOP)
+    lods('Slope_Props', props, 'Props', .006); lods('Campus_Tower', lambda M: (tower(M), links(M)), 'Buildings', 0, lift=TOP)
     proto('URail', u_rail('steel'), 0); proto('URailW', u_rail('white_clean', 1.35, .44, .034), 0); proto('SolarLamp', solar_lamp, .003); proto('PlateCover', plate, 0)
 def walls(floors):
     s = St.solid
@@ -304,8 +354,9 @@ def walls(floors):
     for i in range(6): t0, t1 = asin_(i / 6), asin_((i + 1) / 6); h = r * i / 6; w = r * cos((t0 + t1) / 2); [s(cx - w, cx + w, *sorted((cy + g * h, cy + g * (h + r / 6)))) for g in (-1, 1)]
     a = math.atan2(164.0 - cy, 25.0 - cx); o = (cx + cos(a) * (TD - .3), cy + sin(a) * (TD - .3)); [s(o[0] - sin(a) * k - .42, o[0] - sin(a) * k + .42, o[1] + cos(a) * k - .42, o[1] + cos(a) * k + .42) for k in (-2.7, -1.8, -.9, 0, .9, 1.8, 2.7)]
     for i in range(12): t = radians(12 + i * 30); x, y = cx + (TR - 1.25) * cos(t), cy + (TR - 1.25) * sin(t); s(x - .36, x + .36, y - .36, y + .36)
-    run([R_WALL[0], R_WALL[1], (34.3, 156.45), (48.9, 156.45)], .16, .6); run([L_WALL[0], L_WALL[1]], .16, .6); s(24.5, 24.72, 183.4, 187.9); run([(29.9, 181.4), (31.4, 184.2), (31.4, 187.9)], .16, .6); s(22.9, 33.6, 143.4, 145.75); [s(x - .5, x + .5, 159.75, 160.95) for x in (30.6, 31.6, 32.6)]; s(18.4, 19.4, 149.6, 150.2)
-    for r_ in ((23, 36.2, 130.6, 144.2), (36.3, 95, 130.8, 144), (49.4, 86, 160.6, 176), (25.6, 45.6, 188.2, 200), (19.4, 25.5, 189.4, 198.67)): s(*r_)
+    run([R_WALL[0], R_WALL[1], (34.3, 156.45), (48.9, 156.45)], .16, .6); run([L_WALL[0], L_WALL[1]], .16, .6); run([(29.9, 181.4), (31.4, 184.2), (31.4, 187)], .16, .6); s(22.9, 33.6, 143.4, 145.75); [s(x - .5, x + .5, 159.75, 160.95) for x in (30.6, 31.6, 32.6)]; s(18.4, 19.4, 149.6, 150.2)
+    for r_ in ((23, 36.2, 130.6, 144.2), (36.3, 95, 130.8, 144), (49.4, 86, 160.6, 176), (24.3, 47.6, 187, 202), (20.2, 26.4, 182.4, 194.7), (20.2, 24.4, 194.7, 198.1), (46.8, 56.4, 187.3, 197.8), (43.2, 49.4, LM, LS), (46.0, 49.4, LS, 175.9), (39.3, 43.8, 182.2, 187.1), (41.5, 43.8, 180.4, 182.2)): s(*r_)
+    for x in (44.7, 47.2): s(x - .18, x + .18, LN + .28, LN + .64)
     for i in RAILS: t = rail_at(i); x, y = CX + (CR - .22) * cos(t), CY + (CR - .22) * sin(t); u, v = abs(sin(t)) * .5 + .04, abs(cos(t)) * .5 + .04; s(x - u, x + u, y - v, y + v)
     n = 24                                                                      # 廣場鋪面比路面高 10 公分
     for i in range(n): a, b = CY - CR + 2 * CR * i / n, CY - CR + 2 * CR * (i + 1) / n; m = (a + b) / 2; w = math.sqrt(CR ** 2 - (m - CY) ** 2); floors.append([round(v, 3) for v in (CX - w, CX + w, a, b, TOP, TOP, 0)])
@@ -315,10 +366,10 @@ W_, S_, R_, K_ = (.62, .62, .60), (.40, .41, .42), (.16, .018, .022), (.02, .022
 PARKED = [['cross', 11.92, 166.05, -pi / 2 + .02, W_], ['altis', 11.94, 171.8, -pi / 2, R_], ['altis', 11.90, 177.6, -pi / 2 - .02, W_], ['sienta', 11.95, 194.9, -pi / 2, S_], ['altis', 18.0, 125.25, 0, W_], ['cross', 18.05, 127.75, .01, W_], ['altis', 18.0, 130.25, -.01, W_], ['sienta', 18.0, 135.25, 0, S_], ['altis', 18.0, 140.25, .01, K_]]
 def off_road(n, x, y):
     """路面、廣場、牆上不長草木"""
-    if n.startswith(('Grass', 'Shrub', 'Litter', 'Rain', 'Terminalia', 'Mango', 'Banyan', 'Palm')) and 60 < y < 214:
+    if n.startswith(('Grass', 'Shrub', 'Litter', 'Rain', 'Terminalia', 'Mango', 'Banyan', 'Palm')) and 60 < y < 224.9 and not (y > 219 and x < 10.7):
         e = .15 if n[0] in 'GSL' else .5
         if n.startswith('Litter'): return False
-        return road_e(y) - e < x < (road_w(y) if y < 156.2 else 19.2) + e if not (15.9 < x < 19.5 and 145.2 < y < 150) and not (22.9 < x < 25.1 and 147.8 < y < 150) else False
+        return road_e(y) - e < x < (road_w(y) if y < 156.2 else 20.3 if y < 212 else mix(19.2, 13.3, sstep(211, 225, y))) + e if not (15.9 < x < 19.5 and 145.2 < y < 150) and not (22.9 < x < 25.1 and 147.8 < y < 150) else False
     return False
 def place(tree):
     rnd = random.Random(152); U = rnd.uniform; random.seed(152)
@@ -330,7 +381,7 @@ def place(tree):
     for t in (190, 213, 236, 259): a = radians(t); put('GutterGrate', CX + (CR + .235) * cos(a), CY + (CR + .235) * sin(a), .015, a + pi / 2)
     for x, y in ((7.35, 79.6), (18.6, 152.9), (13.9, 141.5), (15.2, 171.4), (12.9, 121.6)): put('Manhole', x, y, -.030, x)
     put('PlateCover', 7.75, 76.7, .020, .04); put('PlateCover', 16.8, 184.5, .020, 0); put('PlateCover', 8.1, 97.4, .020, 0)
-    for x, y, r in ((9.9, 139.6, .4), (20.0, 187.2, 1.2)): put('SolarLamp', x, y, 0, r); St.solid(x - .2, x + .2, y - .2, y + .2)
+    for x, y, r in ((9.9, 139.6, .4), (20.5, 181.3, 1.2)): put('SolarLamp', x, y, 0, r); St.solid(x - .2, x + .2, y - .2, y + .2)
     put('StreetLamp', 33.0, 155.9, 0, pi); St.solid(32.8, 33.2, 155.7, 156.1)
     St.park_scooter(20.9, 149.2, 1.2, .024); St.park_scooter(21.9, 149.2, 1.35, .024)
     # 花台：兩棵樹、灌木與垂到牆緣的草
@@ -347,9 +398,9 @@ def place(tree):
     for i in range(70): t, r = U(0, 6.28), U(.3, 1); put('Grass_0', 17.7 + 1.6 * r * cos(t), 147.6 + 2.1 * r * sin(t), .02, U(0, 6), U(.5, .9))
     for x, y, n, s in ((30.4, 147.6, 'Juniper_0', 2.0), (33.6, 148.4, 'Juniper_1', 2.3), (36.6, 147.2, 'Juniper_0', 2.4), (39.8, 148.6, 'Rain_0', .52), (43.0, 149.2, 'Rain_1', .60), (31.8, 146.0, 'Juniper_1', 1.8)): put(n, x, y, 0, U(0, 6), s)
     for i in range(170): put('Grass_0', U(28.3, 44), U(145.2, 151.0), 0, U(0, 6), U(.6, 1.1))
-    for i in range(26): put(f'Shrub_{i % 3}', *((U(34.8, 47), U(157.0, 159.7)) if i % 2 else (U(25.2, 30.9), U(184.0, 187.0))), 0, U(0, 6), (U(.5, .75), U(.5, .75), U(.6, 1.0)), CZ + (.5 if i % 2 else .78))
+    for i in range(26): put(f'Shrub_{i % 3}', *((U(34.8, 47), U(157.0, 159.7)) if i % 2 else (U(27.0, 30.9), U(183.6, 186.6))), 0, U(0, 6), (U(.5, .75), U(.5, .75), U(.6, 1.0)), CZ + (.5 if i % 2 else .78))
     for i in range(9): put('Ixora', 31.55 + U(-1.0, 1.0), 160.35 + U(-.28, .28), 0, U(0, 6), U(.28, .42), CZ + .26)
     put('Mango_1', 31.2, 160.35, 0, 1.0, (.20, .20, .27), CZ + .27)
-    for x, y, s in ((22.4, 181.2, .42), (22.2, 204.5, .62), (23.0, 211, .7)): tree(f'Rain_{int(y) % 2}', x, y, s)
+    for x, y, s in ((27.5, 209.0, .55), (28.5, 214.0, .6)): tree(f'Rain_{int(y) % 2}', x, y, s)
     for z, n in (((6.4, 9.0, 62, 104), 20), ((11.8, 15.4, 121, 150), 26), ((15.2, 27, 146, 156), 34), ((21, 31, 161, 178), 26), ((11, 18.6, 162, 205), 40)):
         for _ in range(n): x, y = U(*z[:2]), U(*z[2:]); put(f'Litter_{rnd.randrange(3)}', x, y, .10 if math.hypot(x - CX, y - CY) < CR else .024, U(0, 6), U(.6, 1.1))

@@ -201,7 +201,7 @@ tops, ground = [], []; edge = []
 for (i, j), (p, n, m, o) in cols.items():                # 牆頂、屋簷：平坦，而且某一側突然變低
     x, y = p.x, p.y; h = p.z - H(x, y)
     if h > 1.2 and h < 24: edge.append((x, y, p.z))
-    elif abs(h) < .55 and n.z > .985 and all((x - a) ** 2 + (y - b) ** 2 > (c + .4) ** 2 for a, b, c in bush) and not any(a - .3 < x < b + .3 and c - .3 < y < d + .3 for a, b, c, d in scene['solids']) and not ROAD(x, y) and -44 < y and not o.startswith(('Wires', 'Sky')):
+    elif abs(h) < .55 and n.z > .985 and all((x - a) ** 2 + (y - b) ** 2 > (c + .4) ** 2 for a, b, c in bush) and not any(a - .3 < x < b + .3 and c - .3 < y < d + .3 for a, b, c, d, *_ in scene['solids']) and not ROAD(x, y) and -44 < y and not o.startswith(('Wires', 'Sky')):
         r = .5; q = [down(x + r * math.cos(a), y + r * math.sin(a)) for a in (0, pi / 2, pi, 3 * pi / 2)]
         if all(q) and all(abs(b[0].z - p.z) < .07 for b in q):
             gx, gy = (q[0][0].z - q[2][0].z) / (2 * r), (q[1][0].z - q[3][0].z) / (2 * r)

@@ -10,7 +10,7 @@ def glb(p): b = open(p, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; retu
 def entry(n): return TY.get(n) or next((v for k, v in TY.items() if '*' in k and fnmatch.fnmatchcase(n, k)), None)
 # ---------- 1. 面數：讀網頁實際載入的檔案 ----------
 tri = {}
-for f in ('base', 'detail', 'detail2', 'vehicles', 'props', 'birds'):
+for f in ('base', 'base2', 'detail', 'detail2', 'detail3', 'vehicles', 'props', 'birds'):
     j, _ = glb(f'{R}/web/public/models/{f}.glb')
     for nd in j['nodes']:
         if 'mesh' not in nd: continue
@@ -37,7 +37,7 @@ pal = {}; used = {}; NP = 256                                                   
 for f, key in (('scene', 'flat'), ('vehicles', 'veh')):
     j = json.load(open(f'{R}/web/public/models/{f}.json', encoding='utf8')); pal[key] = dict(zip(j['paletteNames'], j['palette']))
 if os.path.exists(H + '/build/detail.glb'):                                      # 未壓縮的中間檔才讀得到 UV
-    for f, key in (('base', 'flat'), ('detail', 'flat'), ('detail2', 'flat'), ('vehicles', 'veh')):
+    for f, key in (('base', 'flat'), ('base2', 'flat'), ('detail', 'flat'), ('detail2', 'flat'), ('detail3', 'flat'), ('vehicles', 'veh')):
         j, b = glb(f'{H}/build/{f}.glb'); names = list(pal[key])
         for nd in j['nodes']:
             if 'mesh' not in nd: continue

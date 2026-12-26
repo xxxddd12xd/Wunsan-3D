@@ -8,7 +8,7 @@ import { terrain, H as ground } from '../src/terrain.js';
 const { min: MIN, size: SIZE, dim: [NX, NY, NZ] } = VOL, N = 160, RES = 2048, COLS = 8, W = NX * COLS, H = NZ * NY / COLS, log = s => document.getElementById('log').textContent = s;
 try {
   const r = new THREE.WebGLRenderer({ powerPreference: 'high-performance' }); r.autoClear = false; for (const e of ['EXT_color_buffer_float', 'EXT_float_blend']) if (!r.getContext().getExtension(e)) throw Error('需要 ' + e);
-  const ktx = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(r), cfg = await (await fetch('/models/scene.json')).json(), { scene: src } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/base.glb');
+  const ktx = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(r), cfg = await (await fetch('/models/scene.json')).json(), src = new THREE.Group(), gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); for (const n of ['base', 'base2']) src.add(...(await gl.loadAsync(`/models/${n}.glb`)).scene.children);
   const scene = new THREE.Scene(), solid = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), leaf = {}, SKIP = /^(I_)?(Decals|Litter|Grass|Wires|SG_|GateLeaf|Boom|Manhole|Cone)/;
   const M = new THREE.Matrix4(), box = new THREE.Box3();
   src.updateMatrixWorld(true); terrain.set(await (await fetch('/models/terrain.json')).json());

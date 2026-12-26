@@ -488,8 +488,8 @@ def hip(M, x0, x1, y0, y1, z, rise, ov=.8, m='roof_slate', sp=.50, seg=2.0, eave
     for f in F: roof_face(M, f, sp, .085, True, seg, m)
     if (V(r) - V(s)).length > .1: M.tube(m, [r, s], .13, 9)
     for p, q in ((a, r), (b, s if w >= h else r), (c, s), (d, r if w >= h else s)): M.tube(m, [p, q], .11, 8)
-def bays(M, a, b, z0, nf, n, fh=3.6, brick=True):
-    """教室立面：白色柱樑格，格內兩扇深色窗夾一片紅磚（牆面內縮 0.4 m）"""
+def bays(M, a, b, z0, nf, n, fh=3.6, brick=True, foot=3.4):
+    """教室立面：白色柱樑格，格內兩扇深色窗夾一片紅磚（牆面內縮 0.4 m）。foot：落水管往 z0 下方延伸多少，底層架空時只到樑底"""
     L = M.edge(a, b); w = L / n; q = Q(); T = z0 + nf * fh
     for f in range(nf + 1): z = z0 + f * fh; M.box('wall_white', 0, L, 0, .42, z - .38 if f else z - .5, (z + .92) if f < nf else z + .02, 'b'); (M.box('white_clean', -.02, L + .02, -.06, 0, z + .92, z + .99, 'b') if f < nf and q < 2 else None)
     for i in range(n + 1): x = min(L - .25, max(.25, i * w)); M.box('wall_white', x - .25, x + .25, -.16, .42, z0 - .5, T, 'bt')
@@ -500,7 +500,7 @@ def bays(M, a, b, z0, nf, n, fh=3.6, brick=True):
             if brick: M.box('brick_tan', x0 + k, x1 - k, .26, .42, z + .92, z + fh - .38, 'btd'); window(M, x0, x0 + k, z + .95, z + fh - .40, 1, 2, .39, 'win_dark', None); window(M, x1 - k, x1, z + .95, z + fh - .40, 1, 2, .39, 'win_dark', None)
             else: window(M, x0, x1, z + .95, z + fh - .40, 4, 2, .39, None, None)
             if q == 0 and (i * 5 + f * 3) % 4 == 0: M.box('ac_white', x0 + k + .1, x0 + k + .85, -.02, .26, z + 1.05, z + 1.55); M.box('steel_dark', x0 + k + .05, x0 + k + .90, -.05, .26, z + .99, z + 1.04)
-    for i in range(0, n + 1, 2): pipe(M, min(L - .12, max(.12, i * w + .34)), z0 - 3.4, T - .02, -.02, 'white_clean', .05)
+    for i in range(0, n + 1, 2): pipe(M, min(L - .12, max(.12, i * w + .34)), z0 - foot, T - .02, -.02, 'white_clean', .05)
 def blank(M, a, b, z0, z1):
     """白色山牆：水漬分縫與雨水管"""
     L = M.edge(a, b); M.box('wall_white', 0, L, 0, .42, z0, z1)
@@ -557,7 +557,7 @@ def tent(M):
 
 # ============ 圍籬、指標建築 ============
 TC, TY0, TY1, RI, RO = -25.2, 137.3, 204.8, 24.8, 33.0                           # 跑道中軸、兩端圓心、內外半徑
-FENCE = [(9.7, 219.1), (6.9, 223.0), (1.6, 228.0), (-8.1, 237.0), (-19.6, 240.2), (-30.8, 240.2), (-42.3, 237.0), (-52.0, 228.0), (-59.6, 214.5), (-62.0, 203.0), (-62.0, 104.0)]
+FENCE = [(-42.9, 239.8), (-53.0, 230.0), (-60.1, 215.5), (-62.0, 203.0), (-62.0, 104.0)]                                  # 往西接 lib_backgate.py 的白鐵柵欄
 def field_fence(M):
     """操場周圍的白色鋼管矮欄杆（「操場空拍2」）"""
     q = Q(); P = FENCE
@@ -576,15 +576,15 @@ def south_city(M):
         for e in range(4):
             L = M.edge(P[e], P[(e + 1) % 4]); n = max(2, int(L // 4.6)); wx = L / n
             for f in range(int(h // 3.3)):
-                z = f * 3.3 + 1.0
+                z = f * 3.3 + 1.0; M.box('concrete', 0, L, -.12, 0, z - .72, z - .56, 'b')
                 for i in range(n):
                     x_ = i * wx; M.face('win_lit' if R(0, 1) < .35 else 'win_dark', [(x_ + .7, -.03, z), (x_ + wx - .7, -.03, z), (x_ + wx - .7, -.03, z + 1.5), (x_ + .7, -.03, z + 1.5)])
                     if e == 0 and i % 2 == 0: M.box('white_clean', x_ + .4, x_ + wx - .4, -1.0, 0, z - .5, z + .35, 'b')
         M.X = Matrix()
         if crown: M.stack('ward_grey', [(off(P, -2), h + 1), (off(P, -2), h + 4), (off(P, -4.5), h + 7)])
         else: M.box(m, x - 2.5, x + 2.5, y - 2.5, y + 2.5, h, h + 3.2, 'd')
-    for i in range(11): tw(-196 + i * 13.6 + R(-2, 2), 318 + (i % 3) * 17 + i * 3.0, 11.5, 12, R(38, 54) - abs(i - 5) * 1.2, ('ward_grey', 'csu_light', 'white_wall')[i % 3], True)
-    for x, y, w, d, h, m in ((-34, 268, 34, 15, 23, 'brick_bldg'), (-20, 276, 13, 12, 30, 'brick_bldg'), (-6, 262, 18, 13, 16, 'white_wall'), (12, 258, 15, 13, 17, 'white_wall'), (28, 262, 14, 12, 13, 'beige'), (-66, 262, 22, 12, 12, 'white_wall'), (-88, 268, 18, 12, 14, 'white_wall'), (44, 256, 15, 14, 16, 'concrete'), (62, 252, 16, 12, 15, 'white_wall')): tw(x, y, w, d, h, m, False)
+    for i in range(7): tw(-196 + i * 13.6 + R(-2, 2), 318 + (i % 3) * 17 + i * 3.0, 11.5, 12, R(38, 54) - abs(i - 5) * 1.2, ('ward_grey', 'csu_light', 'white_wall')[i % 3], True)
+    for x, y, w, d, h, m in ((-66, 268, 22, 12, 12, 'white_wall'), (-88, 274, 18, 12, 14, 'white_wall')): tw(x, y, w, d, h, m, False)                    # 小門外的真實街區在 lib_backgate.py
     M.lift = 0
 
 # ============ 地面：球場、跑道 ============
@@ -597,7 +597,7 @@ def grounds(M, sheet, line, arc):
     """球場與田徑場地面（在 Ground 網格內）。line(折線, 寬, 材質, z)"""
     sheet(M, 'asphalt', -18.2 + GX, -7.0, 47.0, 60.0, .024); hx0, hx1, hy0, hy1 = -11.6 + GX, -7.6 + GX, 48.6, 53.6; line([(hx0, hy0), (hx1, hy0), (hx1, hy1), (hx0, hy1), (hx0, hy0 - .05)], .12, 'paint_yellow', .040); [line([(hx0, y), (hx1, y)], .10, 'paint_yellow', .043) for y in [hy0 + .5 * i for i in range(1, 10)]]      # 門廊右前方的黃色禁停網線
     Z = .055
-    sheet(M, 'wall_grey', 9.8, 13.6, 66, 106.4, .018); sheet(M, 'wall_grey', 22.2, 46, 81.4, 98.4, .030); sheet(M, 'court_red', -60.4, 5.5, 70.4, 101.0, .03)
+    sheet(M, 'wall_grey', 9.8, 13.6, 82, 106.4, .018); sheet(M, 'court_red', -60.4, 5.5, 70.4, 101.0, .03)
     sheet(M, 'court_teal', -6.85, 2.15, 76.7, 94.7, .045); vx, vy = -2.35, 85.7      # 排球場 9 x 18，球網東西向
     line([(vx - 4.5, vy - 9), (vx + 4.5, vy - 9), (vx + 4.5, vy + 9), (vx - 4.5, vy + 9), (vx - 4.5, vy - 9.025)], .085, 'paint_white', Z); [line([(vx - 4.5, vy + d), (vx + 4.5, vy + d)], .085, 'paint_white', Z + .003) for d in (-3, 0, 3)]
     for x0 in BB:
@@ -660,7 +660,7 @@ def place(tree):
     put('HoopPad', -2.35, 70.9, .03, pi); St.solid(-2.55, -2.15, 70.7, 71.1)
     vx, vy = -2.35, 85.7; put('VolleyNet', vx, vy, .03); [(put('VolleyPost', vx + s * 5.2, vy, .03, 0 if s > 0 else pi), St.solid(vx + s * 5.2 - .15, vx + s * 5.2 + .15, vy - .15, vy + .15)) for s in (-1, 1)]
     put('HandGoal', TC - 20, 204.4, .05, -pi / 2); put('HandGoal', TC + 20, 204.4, .05, pi / 2); [St.solid(*q) for q in ((TC - 21.1, TC - 19.9, 202.8, 206.0), (TC + 19.9, TC + 21.1, 202.8, 206.0))]
-    for x, y in ((6.6, 71.5), (6.6, 100.5), (-25.8, 101.6), (-60.9, 86.0)): put('CourtLamp', x, y, .02, rnd.uniform(0, 6)); St.solid(x - .15, x + .15, y - .15, y + .15)
+    for x, y in ((-25.8, 101.6), (-60.9, 86.0)): put('CourtLamp', x, y, .02, rnd.uniform(0, 6)); St.solid(x - .15, x + .15, y - .15, y + .15)
     for x in (-13, -17.5, -31, -36, -48.5, -53): put('CourtBench', x, 68.6, .0); St.solid(x - .92, x + .92, 68.36, 68.84)
     # 室內
     for cx, cy in [(a + GX, b) for a, b in NETS]: put('NetPost', cx, cy + 3.10, 0, 0, 1, FL); put('NetPost', cx, cy - 3.10, 0, pi, 1, FL); St.solid(cx - .05, cx + .05, cy - 3.1, cy + 3.1); [St.solid(cx - .3, cx + .3, *sorted((cy + s * 3.0, cy + s * 4.0))) for s in (-1, 1)]
@@ -671,7 +671,6 @@ def place(tree):
     # 植栽：球場與活動中心之間的草地、操場東側與南側的成排大樹
     for x, y, s in ((-31, 63.0, .62), (-38, 62.4, .66), (-45.5, 63.4, .70), (-53, 62.6, .66), (-61, 63.5, .8)): tree(f'Rain_{int(-x) % 2}', x, y, s)
     for i in range(26): tree(f'Rain_{i % 2}', -66.6 + rnd.uniform(-1.6, .4), 71 + i * 6.5, rnd.uniform(.85, 1.12))
-    for i in range(12): tree(f'Rain_{i % 2}', -58 + i * 5.9, 246 + rnd.uniform(-1, 3) - (9 if i in (0, 11) else 4 if i in (1, 10) else 0), rnd.uniform(.6, .85))
     W = [(50, 78), (58, 80), (67, 77), (75, 82), (52, 88), (62, 90), (72, 92), (50, 99), (59, 101), (68, 104), (76, 108), (50, 112), (60, 115), (70, 118), (28, 124.5), (40, 125.5), (52, 124), (64, 126), (77, 124), (90, 122), (46, 150.0), (58, 151.5), (70, 153), (84, 152), (98, 151), (28, 210), (44, 212), (58, 190), (70, 186), (84, 188), (98, 190), (58, 206), (74, 204), (90, 206), (106, 170), (110, 136), (110, 152), (128, 184), (125, 160), (128, 138), (124, 122)]
     for i, (x, y) in enumerate(W): tree(f'Rain_{i % 2}', x + rnd.uniform(-.6, .6), y + rnd.uniform(-.6, .6), rnd.uniform(.55, .8))
     put('Tent', -25.4, 64.6, .0, .1); [St.solid(-25.4 + a * 1.8 - .1, -25.4 + a * 1.8 + .1, 64.6 + b * 1.8 - .1, 64.6 + b * 1.8 + .1) for a in (-1, 1) for b in (-1, 1)]

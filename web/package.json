@@ -1,5 +1,5 @@
 {
-  "name": "wunsan-gate-3d",
+  "name": "wunsan-3d",
   "private": true,
   "version": "2.0.0",
   "type": "module",
@@ -7,6 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "bench:lod": "node tools/lod-bench.mjs",
+    "test:spatial": "node tools/spatial-test.mjs",
+    "test:textures": "node tools/texture-test.mjs",
     "assets": "node tools/assets.mjs",
     "check": "python ../blender/check_models.py",
     "test": "npm run check && node tools/terrain-test.mjs && node tools/traffic-test.mjs && node tools/birds-test.mjs && node tools/cloth-test.mjs && node tools/audio-test.mjs",

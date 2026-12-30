@@ -2,6 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { material, shadowMaterial } from './materials.js';
 import { lookIntoRooms, roomAt, roomsSeen } from './classroom.js';
+import { partition, findWalls, selectCones, covered } from './spatial.js';
+import { buildFarBatches, updateFarBatches } from './far-batches.js';
 
 // [L0 上限, L1 上限, 完全剔除]，單位公尺 (以 fov 52 度為準，距離算到包圍盒)
 const DIST = { Rain: [13, 60], Terminalia: [14, 58], Shrub: [9, 34, 150], Grass: [7, 16, 42], Litter: [6, 14, 34], Palm: [14, 45], Cone: [6, 20, 110], Aircon: [8, 26, 85], Manhole: [5, 14, 60], GutterGrate: [4.5, 13, 60], GutterHole: [3.5, 9, 42], PedPole: [12, 40], Plumeria: [12, 42], CornerProps: [12, 50], UtilBox: [8, 24, 120], SignalMast: [14, 45], SignalHead: [12, 40], PedHead: [12, 40], Pole: [14, 50], LampPost: [12, 38], Hoop: [12, 40, 190], Block: [8, 40, 150],
@@ -38,6 +40,8 @@ export class LodSet {
       const im = new THREE.InstancedMesh(g, material(p.mat), n); im.instanceMatrix = L.matrix; im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true; im.castShadow = false; im.matrixAutoUpdate = false; if (/^glass/.test(p.mat)) im.renderOrder = 2; if (/^(decals|veh_ao|bird_ao|desk_ao|net)/.test(p.mat)) im.renderOrder = 1; im.name = `${this.name}_L${l}_${p.mat}`; scene.add(im); L.meshes.push(im);
     }
     for (const it of this.items) it.box.copy(this.box).applyMatrix4(it.m); this.dirty = true;
+    if (buildings?.has(this)) { L.walls = findWalls(L); refresh = true; }
+    else if (this.items[0]?.outer) updateOuter(this);
   }
   // 陰影代理：圖層 1 = 近距串接 (最高可用級)，圖層 2 = 全區串接 (L1)；與畫面上的剔除/LOD 無關，因此陰影圖可以快取
   buildShadow(scene, layer, l, region) {
@@ -59,15 +63,26 @@ export class LodSet {
   syncShadow() { for (const s of this.shadow) { s.pick.forEach((it, i) => _m.multiplyMatrices(it.m, s.local).toArray(s.at.array, i * 16)); s.at.needsUpdate = true; } }
   choose(d, cur, k) { const D = this.dist; if (!D) return 0; if (D[2] && d > D[2] * k * (cur >= 0 ? 1.05 : 1)) return -1; const h = q => cur >= 0 && cur <= q ? 1.08 : .94; return d < D[0] * k * h(0) ? 0 : d < D[1] * k * h(1) ? 1 : 2; }
   avail(l) { if (l < 0) return -1; for (let i = l; i < 3; i++) if (this.lods[i]?.meshes.length) return i; for (let i = l; i >= 0; i--) if (this.lods[i]?.meshes.length) return i; return -1; }
-  update(eye, frustum, k, dt, instant) {
+  update(eye, frustum, k, dt, instant, cones) {
     let fading = false; const stat = this.stat; Object.assign(stat, { tris: 0, full: 0, calls: 0, shown: 0, total: 0 }); for (const L of this.lods) if (L) L.n = 0;
     const put = (l, it, f) => { const L = this.lods[l]; _m.multiplyMatrices(it.m, L.local).toArray(L.matrix.array, L.n * 16); if (this.pair) _m.toArray(L.prev.array, L.n * 32 + 16); if (this.xf) _m.multiplyMatrices(it.pm ?? it.m, L.local).toArray(L.prev.array, L.n * (this.pair ? 32 : 16)); if (this.veh) { L.tint.setXYZ(L.n, ...it.tint); L.state.setXYZW(L.n, ...it.state); } L.fade.setXYZ(L.n++, f, this.dist ? l : 3, it.seed); };
-    for (const it of this.items) {
+    const items = this.cells ? this.candidates : this.items;
+    if (this.cells) {
+      items.length = 0;
+      for (const cell of this.cells) {
+        const active = frustum.intersectsBox(cell.box);
+        if (active) for (const it of cell.items) items.push(it);
+        else if (cell.active) for (const it of cell.items) { it.seen = false; it.t = 1; }
+        cell.active = active;
+      }
+    }
+    for (const it of items) {
       if (it.off) continue;
       if (it.cell >= 0 && !(roomsSeen[it.cell] & this.room)) { it.seen = false; continue; }
       const see = frustum.intersectsBox(it.box), want = this.avail(this.choose(it.box.distanceToPoint(eye), it.lod, k));
       if (want !== it.lod) { it.prev = it.lod; it.lod = want; it.t = instant || !it.seen || !see ? 1 : 0; }
       if (it.t < 1) { it.t = Math.min(1, it.t + dt / FADE); fading ||= it.t < 1; } it.seen = see; if (!see) continue;
+      if (cones?.length && it.outer && (it.lod >= 0 || it.t < 1) && covered(it.outer, cones)) continue;
       if (it.lod >= 0) { put(it.lod, it, Math.max(.001, it.t)); stat.shown++; } if (it.t < 1 && it.prev >= 0 && this.lods[it.prev]?.meshes.length) put(it.prev, it, 1 + it.t);
       stat.full += (this.lods[0] ?? this.lods[1])?.tris ?? 0;
     }
@@ -77,9 +92,50 @@ export class LodSet {
   }
 }
 const fr = new THREE.Frustum(), vp = new THREE.Matrix4(), last = new THREE.Matrix4();
+let buildings, cones, batches, refresh = false;
+export function enableSpatial(scene) {
+  buildings = new Set();
+  for (const s of sets.values()) {
+    if (s.veh || s.xf || /^(SG_|GateLeaf|Boom_|Ground|Skyline)/.test(s.name)) continue;
+    if (s.items.length === 1 && /^(Building_|Campus_|Hospital_|Back_|Garage|Gym_)/.test(s.name) && s.items[0].m.equals(new THREE.Matrix4())) {
+      buildings.add(s);
+      for (const L of s.lods) if (L?.meshes.length) L.walls = findWalls(L);
+    } else {
+      if (s.items.length >= 100) { s.cells = partition(s.items); s.candidates = []; }
+      updateOuter(s);
+    }
+  }
+  batches = buildFarBatches(scene, buildings);
+  refresh = true;
+}
+// 各級外框不一定相同，遮擋測試取聯集。高模串流完成後只需要已保留的 boundingBox。
+function updateOuter(s) {
+  const outer = new THREE.Box3();
+  for (const L of s.lods) if (L?.meshes.length) for (const { g } of L.parts) {
+    if (!g.boundingBox) g.computeBoundingBox();
+    outer.union(_b.copy(g.boundingBox).applyMatrix4(L.local));
+  }
+  for (const it of s.items) it.outer = outer.clone().applyMatrix4(it.m);
+}
 export function updateLods(camera, bias, dt, instant) {
-  camera.updateMatrixWorld(); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const all = instant || !vp.equals(last);
+  camera.updateMatrixWorld(); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const all = instant || refresh || !vp.equals(last);
   last.copy(vp); fr.setFromProjectionMatrix(vp, camera.coordinateSystem, camera.reversedDepth); const k = bias * .4877 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); let any = false; if (all) lookIntoRooms(camera.position);
-  for (const s of sets.values()) if (all || s.dirty || s.fading) { s.update(camera.position, fr, k, dt, instant); any = true; }      // 相機不動時只更新有變動的種類
+  if (buildings && all) {
+    refresh = false;
+    for (const s of buildings) {
+      s.update(camera.position, fr, k, dt, instant);
+      if (s.fading) refresh = true;
+    }
+    cones = selectCones(buildings, camera, fr);
+    any = true;
+  }
+  for (const s of sets.values()) if (!buildings?.has(s) && (all || s.dirty || s.fading)) { s.update(camera.position, fr, k, dt, instant, cones); any = true; }
   if (any) { for (const key in stat) stat[key] = 0; for (const s of sets.values()) for (const key in stat) stat[key] += s.stat[key]; }
+  if (any && batches) stat.calls -= updateFarBatches(batches);
+}
+
+export function ingest(root) { for (const n of [...root.children]) { const m = /^(?:I_)?(.+?)(?:__L(\d))?$/.exec(n.name); (sets.get(m[1]) ?? new LodSet(m[1])).addLod(+(m[2] ?? 0), n); } }
+export function addInstances(s, list) {
+  const up = new THREE.Vector3(0, 1, 0), yaw = new THREE.Quaternion();
+  for (const [x, y, z, r, a, b, c, gx = 0, gy = 0] of list) s.add(new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(-gx, 1, gy).normalize()).multiply(yaw.setFromAxisAngle(up, r)), new THREE.Vector3(a, c, b)));
 }

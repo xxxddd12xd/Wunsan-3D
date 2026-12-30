@@ -2,6 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, attribute, mat4, uniform, uniformArray, texture, texture3D, uv, positionWorld, positionLocal, normalWorld, normalViewGeometry, normalMap, screenCoordinate, interleavedGradientNoise, float, int, vec2, vec3, vec4, mix, smoothstep, sin, abs, min, cross, sign, cameraViewMatrix, cameraPosition, fract, floor, max, cos, dFdx, dFdy, dot, log2, select, varying, hash, faceDirection, renderGroup } from 'three/tsl';
 
+import { sRGBTransferOETF, sRGBTransferEOTF } from 'three/tsl';
+import { sharedMaps, tints, median } from './texture-variants.js';
 import { VOL } from './volume.js';
 import { H } from './terrain.js';
 import { insideHall, hallLight, porchLight, floorReflection, windowGlow } from './hall.js';
@@ -12,7 +14,26 @@ export const shared = v => uniform(v).setGroup(renderGroup);
 export const U = { time: shared(0), dt: shared(0), wind: shared(1), night: shared(0), debug: shared(0), frame: shared(0), vis: shared(0), led: shared(1) };
 const px = (r, g, b, a = 255) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
 export const nodes = new Map();                                            // 貼圖名 -> 所有引用它的 texture node，換級時直接換 value
-const T = (name, at) => { const n = texture(px(128, 128, name.endsWith('_n') ? 255 : 128), at ?? uv()); if (!nodes.has(name)) nodes.set(name, []); nodes.get(name).push(n); return n; };
+function T(name, at) {
+  const key = sharedMaps.get(name) ?? name;
+  if (!nodes.has(key)) nodes.set(key, []);
+  const refs = nodes.get(key);
+  // 後載入的近景也沿用已就緒的低階貼圖，直到整組切換到高階。
+  const n = texture(refs[0]?.value ?? px(128, 128, key.endsWith('_n') ? 255 : 128), at ?? uv());
+  refs.push(n);
+  return n;
+}
+
+function baseColor(name, at) {
+  const tint = tints[name];
+  if (!tint) return T(name, at).rgb;
+  const [src, rgb, contrast, minimum] = tint;
+  // Python 是在 sRGB 上計算亮度。貼圖取樣已是線性值，換色後要轉回線性供 PBR 使用。
+  const encoded = sRGBTransferOETF(T(src, at).rgb);
+  const luma = dot(encoded, vec3(.30, .59, .11));
+  const scale = luma.mul(255 * contrast / median[src]).add(1 - contrast).clamp(minimum, 1.45);
+  return sRGBTransferEOTF(vec3(...rgb).mul(scale).div(255).clamp(0, 1));
+}
 
 // ---------- 天空可見度體積：離線烘焙的大範圍環境遮蔽 (一階球諧) ----------
 const volTex = new THREE.Data3DTexture(new Uint8Array([255, 128, 191, 128]), 1, 1, 1); volTex.needsUpdate = true; const volNode = texture3D(volTex);
@@ -59,7 +80,7 @@ const wind = Fn(() => {
 
 const ROAD = /^asphalt/, GROUND = /^(asphalt|asphalt_new|asphalt_old|grass|grass_field|soil|paving|paving_grey)$/, WEATHER = /^(tile_(?!court)|wall_(?!strip)|brick_|concrete|white_wall|beige|granite|aggregate(?!_dk)|wash_|roof_)/, LEAF = /^leaf_/;
 export const mats = {}; let files = { lo: [], hi: [] }, palette, paint = [0, 0], vehPalette, vehLamps = [], vehIndex = {};
-const has = n => files.lo.includes(n);
+const has = n => files.lo.includes(sharedMaps.get(n) ?? n);
 
 // ---------- 純色材質的表面細節：依種類決定顆粒、刮痕、灰塵、纖維，名稱對應 Blender 的調色盤 ----------
 const SURFACE = [                                                      // [名稱, 顆粒起伏, 刮痕磨損, 灰塵, 纖維方向性]
@@ -230,8 +251,8 @@ function make(name) {
   }
   if (name === 'lamp') { const c = vec3(1, .86, .62), m = S({ roughness: .4 }); m.userData.glow = c.mul(U.night.mul(2.6).add(.05)); return finish(m, c.mul(.5), float(1)); }
 
-  const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'), kind = name; if (ROAD.test(name)) name = 'asphalt'; let at = uv(), c = T(name).rgb, r = float(.8), ao = float(1);
-  if (GROUND.test(name)) { const far = T(name, uv().mul(.31).add(.37)).rgb, k = T('grunge', wx.xz.mul(.045)).b; c = mix(c, far, smoothstep(.35, .7, k).mul(.55)); c = c.mul(mix(.80, 1.18, T('grunge', wx.xz.mul(.021).add(.3)).b)); if (name === 'asphalt') {
+  const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'), kind = name; if (ROAD.test(name)) name = 'asphalt'; let at = uv(), c = baseColor(name, at), r = float(.8), ao = float(1);
+  if (GROUND.test(name)) { const far = baseColor(name, uv().mul(.31).add(.37)), k = T('grunge', wx.xz.mul(.045)).b; c = mix(c, far, smoothstep(.35, .7, k).mul(.55)); c = c.mul(mix(.80, 1.18, T('grunge', wx.xz.mul(.021).add(.3)).b)); if (name === 'asphalt') {
     c = mix(vec3(dot(c, vec3(.333))), c, .4).mul(1.05).add(.004);                                            // 補鋪的柏油：新的偏黑、細料飽滿，舊的泛白；龜裂只在部分區域出現
     if (kind !== name) { c = kind === 'asphalt_new' ? mix(c, vec3(.030), .42).mul(.80) : c.mul(1.22).add(.007); }
     const fresh = kind === 'asphalt_new', rd = T('grunge_road', wx.xz.mul(.13)), spot = smoothstep(.46, .66, T('grunge', wx.xz.mul(.017).add(.61)).b); c = c.mul(mix(.80, 1.20, rd.b)); c = mix(c, vec3(.011), smoothstep(.2, .75, rd.r).mul(fresh ? .12 : .82).mul(spot.mul(.8).add(fresh ? 0 : .2)));

@@ -1,4 +1,4 @@
-"""文山高中正門：參數化建模 -> wunsan_gate.blend + build/*.glb + web/public/models/scene.json
+"""文山高中校園與周邊街區的參數化建模 -> wunsan_gate.blend + build/*.glb + web/public/models/scene.json
 用法: blender -b --factory-startup -P 2_build_scene.py [-- --render]
 座標: +X 面對校門時的右側(西), -X 左側(東), +Y 校內(南), -Y 馬路(北), +Z 上；公尺；立柱正面 y=0
 配置由空拍圖換算：以標準籃球場 28x15m 校正，約 0.24 m/px"""

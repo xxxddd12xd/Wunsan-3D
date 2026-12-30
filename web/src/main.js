@@ -9,7 +9,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U, shared, initGround, initMaterials, initBirds, loadTextures, setVolume } from './materials.js';
-import { LodSet, sets, stat, updateLods } from './lod.js';
+import { VIEWS, onGround } from './views.js';
+import { ingest, addInstances, enableSpatial, LodSet, sets, stat, updateLods } from './lod.js';
 import { releaseUploaded } from './memory.js';
 import { Lighting } from './light.js';
 import { initClassrooms } from './classroom.js';
@@ -103,28 +104,6 @@ function sync() {
 }
 
 // ---------- 視角。介面只有「回到入口」(0)，其餘供網址參數 ?view= 與參考照片比對（0~8 對應照片，9 以後對應街景與空拍圖）。高度為離地高；20 m 以上視為空中，不隨地形 ----------
-const VIEWS = [
-  ['正面', [.1, -21, 1.75], [.1, 0, 4.4]], ['斜角', [.6, -12.5, 1.6], [-.4, 3, 4.2]], ['立柱', [.4, -6.4, 1.6], [6.2, 1.6, 4.4]], ['警衛室', [-3.6, -7.2, 1.6], [-7.7, 1, 2.9]],
-  ['入口', [-1.2, -4, 1.6], [-.5, 12, 3.4]], ['左側門', [-11.4, -5.6, 1.6], [-18, 5, 4.0]], ['人行道', [9.5, -21, 1.7], [18, 0, 5.6]], ['校內回望', [-.4, 28, 1.95], [0, 0, 5.4]], ['鳥瞰', [30, -46, 30], [-3, 8, 2]],
-  ['公園路往西', [-16, -15.2, 2.3], [30, -20, 3.6]], ['公園路往東', [30, -22.5, 2.3], [-20, -17.5, 4]], ['對街', [-1.4, -8, 1.8], [-.4, -60, 5]], ['空拍', [-4, 14, 150], [-4, 14.2, 0]],
-  ['公車站', [-24.6, -16.6, 1.7], [-26.4, -7, 1.7]], ['榜單看板', [34.3, -11.9, 1.75], [34.4, -3.4, 2.0]], ['計程車招呼站', [23.2, -36.4, 1.7], [23.6, -31.6, 1.5]], ['長庚停車場', [3.4, -39, 1.7], [15, -57, 6.4]],
-  ['往東-宿舍', [-46, -20, 2.3], [-38, 10, 6]], ['往東-中段', [-46, -17.2, 2.3], [-80, -17.35, 2.3]], ['往東-學校後門', [-78, -14.6, 2.3], [-71.6, -4, 2.9]], ['往東-向西回看', [-80, -16, 2.3], [0, -19, 3]],
-  ['往東-鳥瞰', [-40, -70, 55], [-80, -12, 0]],
-  ['國中部', [8, 13.5, 1.7], [30, 28.6, 5.6]], ['國中部-涼亭', [40.5, 11.5, 1.8], [50.4, 20.6, 3.4]], ['往西-大排', [128, -13.6, 2.3], [172, -24, 3.4]], ['往西-尾段正修', [176, -20.4, 2.4], [204, -20.9, 6.4]], ['往西-向東回看', [196, -20.6, 2.6], [160, -17.6, 2.8]],
-  ['活動中心', [-5.7, 50.2, 1.7], [-19.1, 40.4, 3.3]], ['活動中心室內', [-28.4, 42.5, 1.65], [-61.5, 42.5, 3.4]], ['排球場', [3.6, 101.5, 1.6], [-15.5, 60, 4.1]], ['田徑場', [-34, 60, 12.5], [-23, 136, 2]], ['教學大樓', [4.6, 73.5, 1.7], [26, 90, 11]], ['國中部天橋', [24.5, 55.4, 1.7], [54.5, 65.15, 9.8]], ['校舍群-鳥瞰', [22, 30, 34], [66, 64, 2.2]], ['操場空拍', [16, 12, 46], [-2, 96, 6]], ['操場空拍-向北', [-29.6, 166.4, 13], [-15, 108.2, 10.4]],
-  ['國中部教室', [27.6, 33.9, 1.5], [35.2, 35.3, 1.48]], ['國中部教室-走廊', [31.4, 26.6, 1.6], [34.2, 31.6, 1.35]], ['國中部教室-回望', [33.9, 31.4, 1.7], [27.4, 34.0, 1.2]],
-  ['長庚停車場入口', [-3, -87, 2.3], [22, -84.5, 7.5]], ['長庚-天橋與兒童大樓', [2, -148, 2.3], [1, -108, 8]], ['長庚兒童大樓', [1, -58, 2.3], [-30, -82, 16]], ['長庚復健大樓', [56, -34, 2.4], [88, -66, 15]], ['長庚排水溝', [60, -35.6, 2.4], [26, -44, .6]], ['長庚-鳥瞰', [40, -10, 100], [36, -84, 0]],
-  ['南棟教室', [60.3, 66.7, 1.5], [67.6, 68.4, 1.48]], ['南棟教室-走廊', [62.6, 60.5, 1.6], [66.8, 62.2, 1.4]], ['南棟教室-窗外', [30.5, 55.2, 1.7], [36.5, 62, 2.2]],
-  ['長庚停車場側門轉角', [-3, -26.5, 2.4], [8.6, -44, 2.4]], ['長庚兒童大樓轉角', [1.5, -24, 2.4], [-12, -36, 1.7]], ['YouBike 站前側溝', [-56, -14.2, 1.8], [-70, -9.4, .4]],
-  ['坡道-由球場', [-1.4, 71.0, 1.55], [4.2, 104, 1.9]], ['坡道-台階前', [5.9, 73.6, 1.65], [9.4, 103, 1.5]], ['坡道-向北回看', [16.2, 184.5, 5.6], [2.2, 128, 5.0]], ['高年級大樓-向西北', [24.0, 164.4, 1.75], [29.2, 152.0, 2.3]], ['高年級大樓-向東北', [24.0, 164.4, 1.75], [14.0, 154.2, 2.2]], ['高年級大樓', [22.6, 160.6, 1.65], [31.6, 169.6, 5.0]], ['坡道-鳥瞰', [-14, 176, 34], [17, 142, 0]],
-  ['操場後方小門', [4.1, 236.2, 2.65], [2.25, 216.3, .5]], ['小門-巷道', [4.1, 236.2, 2.65], [-2.1, 255.2, 9.4]], ['小門-住宅', [4.1, 236.2, 2.65], [21.3, 246.4, 9.4]], ['小門-校內側', [14.8, 208, 1.65], [11.2, 224.8, 1.2]], ['高年級大樓-連接段', [30, 118, 31], [44, 176, 8]], ['小門-鳥瞰', [-34, 196, 44], [12, 246, 0]],
-  ['穿堂-向西', [24.3, 86.5, 1.55], [33, 87.2, 1.4]], ['穿堂-世界地圖', [27.6, 88.4, 1.6], [26.6, 81.4, 1.35]], ['穿堂-室內水池', [27.7, 90.7, 1.6], [30.2, 97.2, .55]], ['學務處門廳', [32.0, 99.2, 1.6], [31.7, 106.6, 1.25]], ['魚池庭園', [32.4, 88.8, 1.6], [40, 91.6, .9]], ['庭園-竹叢', [33.5, 84.6, 1.65], [39.6, 89.6, 1.35]],
-  ['庭園-環形座椅', [34.2, 88.4, 1.65], [38.2, 95.6, .9]], ['庭園-向西', [35.4, 95.3, 1.6], [47.6, 94.2, .9]], ['庭園-花台', [35.6, 92.9, 1.6], [39.2, 98.6, 1.3]], ['西南翼通道', [42.0, 96.6, 1.6], [43.4, 110, 1.3]], ['庭園-回看穿堂', [45.4, 88.6, 1.65], [31, 92, 1.6]], ['魚池庭園-鳥瞰', [60, 74, 31], [37, 94, 7]],
-  ['入口大樓梯', [10.4, 101.2, 3.4], [25, 101.9, 2.3]], ['穿堂-仰望樓梯', [23.0, 91.0, 1.1], [30.6, 95.6, 2.5]], ['二樓走廊', [31.7, 95.0, 5.1], [31.0, 103, 4.75]], ['二樓-望向庭園', [30.2, 93.8, 5.1], [38, 92.4, 2.6]], ['操場-望向圓塔樓', [-27.4, 127.3, .8], [20.1, 164, 7.8]],
-  ['老榕樹', [8.1, 33.4, 2.0], [16.1, 33.8, 2.3]], ['腳踏車棚', [19.6, 40.0, 1.6], [31, 43.6, 1.5]],
-  ['圖書資訊大樓前坡道', [8.86, 54.28, 1.5], [10.85, 63.9, -1.1]], ['坡道矮牆-低路側', [5.9, 76.5, 1.6], [8.9, 62, 1.0]],
-];
-const onGround = ([x, y, z]) => B(x, y, z < 20 ? z + Math.max(floorZ(x, y), H(x, y)) : z);
 function setView(i, instant) {
   follow = false; setMode(null); const [, p, t] = VIEWS[i]; moveCam(onGround(p), onGround(t), instant);
 }
@@ -262,7 +241,7 @@ const NEAR = new THREE.Box3(B(-42, 46, -6), B(42, -42, 44)), FAR = new THREE.Box
 const caster = s => /^(Building|Hospital|Garage|Campus|West[BE]|Class[FB])/.test(s.name) ? FAR : NEAR;   // 低角度陽光下，遠處高樓的影子也會落到校門
 const ktx = new KTX2Loader().setTranscoderPath('./basis/'), gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const progress = {}; const bar = (k, v) => { progress[k] = v; $('bar').value = Object.values(progress).reduce((a, b) => a + b, 0) / 4; };
-function ingest(root) { for (const n of [...root.children]) { const m = /^(?:I_)?(.+?)(?:__L(\d))?$/.exec(n.name); (sets.get(m[1]) ?? new LodSet(m[1])).addLod(+(m[2] ?? 0), n); } }
+
 async function boot() {
   await renderer.init(); { const lost = renderer.onDeviceLost; renderer.onDeviceLost = i => { lost.call(renderer, i); renderer.setAnimationLoop(null); const n = $('notice'); n.textContent = '顯示卡已重置，請重新整理頁面'; n.classList.add('on'); clearTimeout(noticeT); }; }      // 模型與貼圖的主記憶體副本已釋放 (memory.js)，無法就地復原
   ktx.detectSupport(renderer); app.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
@@ -270,11 +249,12 @@ async function boot() {
   const [cfg, ground, index, vehInfo, vehGlb, props, birdInfo, birdGlb, base, base2] = await Promise.all([json('./models/scene.json'), json('./models/terrain.json'), json('./tex/index.json'), json('./models/vehicles.json'), gltf.loadAsync('./models/vehicles.glb'), gltf.loadAsync('./models/props.glb'), json('./models/birds.json'), gltf.loadAsync('./models/birds.glb'), gltf.loadAsync('./models/base.glb', e => e.total && bar('glb', e.loaded / e.total * 2)), gltf.loadAsync('./models/base2.glb'), light.load(ktx, hour0, v => bar('sky', (progress.sky ?? 0) + v))]);
   terrain.set(ground); HINGE.y = 1 + terrain.gate; initGround(); initClassrooms(cfg.classrooms); initMaterials(index, cfg.palette, cfg.paletteNames, vehInfo); ingest(base.scene); ingest(base2.scene); ingest(vehGlb.scene); ingest(props.scene); ingest(birdGlb.scene); initTraffic(cfg, vehInfo);
   initBirds(birdInfo.species); birds = new BirdSim(birdInfo, cfg.instances, { H }); birdView = new BirdView(birds);
-  for (const [n, list] of Object.entries(cfg.instances)) { const s = sets.get(n); if (!s) continue; for (const [x, y, z, r, a, b, c, gx = 0, gy = 0] of list) s.add(new THREE.Matrix4().compose(B(x, y, z), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, gy).normalize()).multiply(QT.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r)), new THREE.Vector3(a, c, b))); if (/^(Rain|Terminalia)/.test(n)) for (const i of list) trunks.push([i[0], i[1], .62 * i[4]]); }
+  for (const [n, list] of Object.entries(cfg.instances)) { const s = sets.get(n); if (!s) continue; addInstances(s, list); if (/^(Rain|Terminalia)/.test(n)) for (const i of list) trunks.push([i[0], i[1], .62 * i[4]]); }
   cloths = new ClothSim(cfg.cloths); clothView = new ClothView(scene, cloths);
   for (let i = 0; i <= SG.n; i++) sets.get('SG_Arch').add(); for (let i = 0; i < SG.n * 8; i++) sets.get('SG_Brace').add();
   cfg.sideGates.forEach((g, i) => { const id = g.name.slice(0, -2), d = doors[id] ??= { a: 0, open: false, leaves: [], y: g.y }; d.leaves.push({ i, x: g.x, y: g.y, r: g.r > 1 }); d[g.r > 1 ? 'x1' : 'x0'] = g.x; sets.get('GateLeaf').add(); });
   for (const s of sets.values()) { if (!s.items.length && !s.veh && !/^(SG_Arch|SG_Brace|GateLeaf)$/.test(s.name)) s.add(); for (let l = 0; l < 3; l++) s.build(scene, l); s.buildShadow(scene, 2, 1, FAR); s.buildShadow(scene, 1, 1, caster(s)); s.buildDynShadow(scene); }
+  if (q.has('spatial')) enableSpatial(scene);
   for (const d of Object.values(doors)) setDoor(d, 0); layoutGate(SG.photo);
   light.lamps([...cfg.lamps.map(([x, y, z]) => [B(x, y - .4, z + 3.5), 15, 0xffdfae, 26]), [G(-8, 1.6, 2.95), 7, 0xfff0d6, 12], [G(4.75, -2.2, .9), 9, 0xffcf96, 9], [G(6.55, -2.2, .9), 9, 0xffcf96, 9], ...cfg.poles.slice(0, 4).map(([x, y, z]) => [B(x, y - 2.5, 7.9 + z), 36, 0xffd2a0, 260]), ...cfg.instances.StreetLamp.filter(([x]) => x === -52 || x === -121 || x === 33).map(([x, y, z]) => [B(x, y + 2.3, z + 7.9), 36, 0xffd2a0, 260])]);
   await loadTextures(ktx, 'lo', v => bar('tex', (progress.tex ?? 0) + v));
@@ -296,6 +276,8 @@ addEventListener('resize', resize);
 
 // ---------- 主迴圈 ----------
 const timer = new THREE.Timer(); let acc = 0, frames = 0, slow = 0, fast = 0, fps = 60;
+const gpuTimer = q.has('gpu') ? new THREE.GPUTimer(renderer) : null;
+let timing = false, gpuMs;
 function frame(t) {
   timer.update(t); const raw = timer.getDelta(), dt = Math.min(.1, raw); U.time.value += dt; U.dt.value = dt; U.frame.value = (U.frame.value + 1) % 64; stepTweens(dt); stepTime(dt); light.drift(flow && !held ? dt * 5 : dt);      // 時間自動流動時雲也飄得快一些
  
@@ -303,10 +285,20 @@ function frame(t) {
   if (walking) stepWalk(dt); else if (flying) stepFly(dt); else if (!tweens.has('cam')) { orbit.update(); if (follow || app.free) camera.position.y = Math.max(.4 + H(camera.position.x, -camera.position.z), camera.position.y); else clampOrbit(camera.position, orbit.target, H); }
   stepBirds(dt); stepCloth(dt); stepSound(dt);
   updateLods(camera, P.bias, dt); pvp.value.copy(vp.value); vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); light.sky.position.copy(camera.position); light.focus(camera.position.x, -camera.position.z); light.haze(camera.position.y);
-  renderer.info.reset(); pipe.render(); app.frames++; acc += raw; frames++;
+  const sample = gpuTimer && !timing && gpuMs !== null && app.frames % 30 === 0;
+  renderer.info.reset();
+  if (sample) gpuTimer.begin();
+  pipe.render();
+  if (sample) {
+    timing = true;
+    gpuTimer.end().then(result => { gpuMs = result?.delta ?? null; })
+      .catch(() => { gpuMs = null; }).finally(() => { timing = false; });
+  }
+  app.frames++; acc += raw; frames++;
   if (acc >= .5) {                                               // 動態解析度：掉幀就降，有餘裕再升
     fps = frames / acc; acc = frames = 0; if (!q.has('fixed')) { slow = fps < 42 ? slow + 1 : 0; fast = fps > 57 ? fast + 1 : 0; const s = slow >= 3 ? Math.max(.55, scale - .1) : fast >= 10 ? Math.min(1, scale + .1) : scale; if (s !== scale) { scale = s; slow = fast = 0; resize(); } }
     if (!$('stats').hidden) { const f = n => Math.round(n).toLocaleString('en-US'); $('stats').textContent = `${app.backend}　${Math.round(fps)} fps　解析度 ${Math.round(renderer.getPixelRatio() * 100)}%\n三角面 ${f(stat.tris)}（不用 LOD：${f(stat.full)}）\ndraw calls ${stat.calls}　物件 ${f(stat.shown)} / ${f(stat.total)}${app.detail || !P.hi ? '' : '\n高模串流中…'}`; }
+    if (!$('stats').hidden && gpuTimer) $('stats').textContent += '\nGPU ' + (gpuMs === null ? '不支援計時' : gpuMs === undefined ? '取樣中' : gpuMs.toFixed(2) + ' ms');
   }
 }
 const app = window.__app = { blocked, groundZ, H, terrain, ready: false, detail: false, hi: false, frames: 0, setView, setTime, setFlow, get hour() { return hour; }, toggleGate, toggleBoom, toggleDoor, setMode, setQuality, doors, SG, camera, orbit, renderer, keys, scene, light, U, stat, sets, get fps() { return fps; }, get quality() { return quality; }, get boomA() { return boomA; }, get traffic() { return traffic; }, views, sound, get cloths() { return cloths; }, get birds() { return birds; } };

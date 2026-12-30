@@ -3,6 +3,7 @@ import { readdirSync, mkdirSync, statSync, existsSync, readFileSync, writeFileSy
 import { fork } from 'node:child_process';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { textureKind } from '../src/texture-variants.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), SRC = ROOT + '../blender/textures/', OUT = ROOT + 'public/tex/', MODELS = ROOT + 'public/models/';
 const what = process.argv[2];
 
@@ -30,7 +31,7 @@ async function textures() {
   const jobs = []; for (const t of ['hi', 'lo']) mkdirSync(OUT + t, { recursive: true });
   const detail = /^(led|bus|banner|flag|nosmoke|posters|sign|solar)/;
   for (const f of readdirSync(SRC)) {
-    const m = /^(.+)\.(jpg|png)$/.exec(f); if (!m) continue; const n = m[1], kind = n.endsWith('_n') ? 'normal' : n.endsWith('_arm') || /^grunge/.test(n) || n === 'wear' ? 'data' : 'color';
+    const m = /^(.+)\.(jpg|png)$/.exec(f); if (!m) continue; const n = m[1], kind = textureKind(n);
     const hi = kind === 'color' ? (/^(concrete|white|beige|granite|aggregate|wash_|bark|ph_|solar|roof)/.test(n) ? 1024 : n === 'bus' ? 3456 : 2048) : n === 'bus_n' ? 2048 : /^(wear|grunge_road)/.test(n) ? 1024 : /^(tile_|brick_|slate|paver|leaf_t|leaf_r|leaf_s|asphalt|paving)/.test(n) && kind === 'normal' ? 1024 : 512;
     for (const [tier, size] of [['hi', hi], ['lo', kind === 'color' ? (/^leaf_(t|r|s|p|b)|decals/.test(n) ? 1024 : detail.test(n) ? 1024 : 512) : 256]]) {
       const out = `${OUT}${tier}/${n}.ktx2`; if (existsSync(out) && statSync(out).mtimeMs > statSync(SRC + f).mtimeMs) continue; jobs.push({ src: f, size, kind, tier, out });

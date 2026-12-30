@@ -1,3 +1,10 @@
+// 打包器和執行期共用。wear 的 RGB 分別儲存顆粒、刮痕、纖維遮罩。
+export function textureKind(name) {
+  if (name.endsWith('_n')) return 'normal';
+  if (name.endsWith('_arm') || name.startsWith('grunge') || name === 'wear') return 'data';
+  return 'color';
+}
+
 // 兩級 KTX2 均逐位元組相同的法線與 ARM。重新打包後由 texture-test.mjs 核對。
 export const sharedMaps = new Map();
 function share(source, variants, suffixes = ['_n', '_arm']) {

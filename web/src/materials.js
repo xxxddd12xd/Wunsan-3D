@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, attribute, mat4, uniform, uniformArray, texture, texture3D, uv, positionWorld, positionLocal, normalWorld, normalViewGeometry, normalMap, screenCoordinate, interleavedGradientNoise, float, int, vec2, vec3, vec4, mix, smoothstep, sin, abs, min, cross, sign, cameraViewMatrix, cameraPosition, fract, floor, max, cos, dFdx, dFdy, dot, log2, select, varying, hash, faceDirection, renderGroup } from 'three/tsl';
 
 import { sRGBTransferOETF, sRGBTransferEOTF } from 'three/tsl';
-import { sharedMaps, tints, median } from './texture-variants.js';
+import { sharedMaps, tints, median, textureKind } from './texture-variants.js';
 import { VOL } from './volume.js';
 import { H } from './terrain.js';
 import { insideHall, hallLight, porchLight, floorReflection, windowGlow } from './hall.js';
@@ -24,12 +24,65 @@ function T(name, at) {
   return n;
 }
 
-function baseColor(name, at) {
+// 擋土牆每段只平移 U，保留牆頂、垂直水痕和水平模板線。相鄰段共用交界處的取樣。
+function retainingWallSampler(at) {
+  const x = at.x.mul(2.7), cell = floor(x);
+  // 相鄰段中心在來源圖上相距約 0.61 週期，加入有限的亂數以免連續抽到同一片水痕。
+  const offset = i => at.add(vec2(fract(i.mul(.24).add(hash(i.add(4096)).mul(.20))), 0));
+  const a = offset(cell), b = offset(cell.add(1));
+  // 讓交界避開筆直的分割線。限制偏移，確保換段時權重已到 0 或 1。
+  const jitter = T('grunge', at.mul(vec2(1.7, .85))).b.sub(.5).mul(.52);
+  const weight = smoothstep(.34, .66, fract(x).add(jitter));
+  // 偏移在段界會跳變，用原 UV 的梯度選 mip，避免交界出現模糊線。
+  const dx = dFdx(at), dy = dFdy(at);
+  return name => {
+    const map = T(name);
+    return mix(map.sample(a).grad(dx, dy), map.sample(b).grad(dx, dy), weight);
+  };
+}
+
+// 花崗岩：粗晶集中在不規則的礦物帶內。三張貼圖用相同的尺度和遮罩。
+function graniteSampler(at) {
+  const field = T('grunge', at.mul(vec2(2.65, 4.6)).add(.17));
+  const coarse = smoothstep(.25, .61, field.b.add(field.r.mul(.15)));
+  const small = at.mul(1.87).add(vec2(.37, .12));
+  return name => {
+    const map = T(name, at);
+    return mix(map.sample(small), map, coarse);
+  };
+}
+
+// 木板已經沿 U 排紋。只彎曲細纖維，讓纖維繞過零星木節，保留原圖直線板縫。
+function woodFinish(at, color, rough) {
+  const grid = at.mul(vec2(2.8, 6.3)), cell = floor(grid);
+  const seed = cell.x.add(cell.y.mul(157)).add(65536);
+  const center = vec2(hash(seed), hash(seed.add(317))).mul(.54).add(.23);
+  const p = fract(grid).sub(center), d = dot(p, p);
+  const knot = smoothstep(.5, .85, hash(seed.add(631)));
+  // 影響半徑小於格心到邊界的最小距離 .23，換格時不會切斷紋路。
+  const bend = smoothstep(0, .043, d).oneMinus().mul(knot);
+  const wave = T('grunge', at.mul(vec2(.66, 1.45))).b.sub(.4);
+  // wear 的 B 通道沿 V 排列，對調軸向使纖維沿板長延伸。
+  const grainUV = vec2(at.y.add(wave.mul(.009)).sub(p.y.mul(bend).mul(.19)), at.x);
+  const strand = T('wear', grainUV.mul(vec2(1.4, .58))).b.sub(.5);
+  // 表層刮痕不隨木節扭曲，取樣範圍覆蓋整片桌板。
+  const fine = T('wear', at.yx.mul(vec2(3.1, 1.32)));
+  const core = smoothstep(.0003, .0025, d).oneMinus().mul(knot);
+  const grain = strand.mul(.74).add(fine.b.sub(.5).mul(.46)).sub(core.mul(.60));
+  const scratch = smoothstep(.16, .6, fine.g);
+  const tint = vec3(.8, 1, 1.18).mul(grain).add(1).max(.18);
+  return {
+    color: color.mul(tint).add(scratch.mul(vec3(.07, .05, .025))),
+    rough: rough.sub(grain.mul(.17)).add(scratch.mul(.22)).clamp(.22, .9),
+  };
+}
+
+function baseColor(name, at, sample = T) {
   const tint = tints[name];
-  if (!tint) return T(name, at).rgb;
+  if (!tint) return sample(name, at).rgb;
   const [src, rgb, contrast, minimum] = tint;
   // Python 是在 sRGB 上計算亮度。貼圖取樣已是線性值，換色後要轉回線性供 PBR 使用。
-  const encoded = sRGBTransferOETF(T(src, at).rgb);
+  const encoded = sRGBTransferOETF(sample(src, at).rgb);
   const luma = dot(encoded, vec3(.30, .59, .11));
   const scale = luma.mul(255 * contrast / median[src]).add(1 - contrast).clamp(minimum, 1.45);
   return sRGBTransferEOTF(vec3(...rgb).mul(scale).div(255).clamp(0, 1));
@@ -251,14 +304,26 @@ function make(name) {
   }
   if (name === 'lamp') { const c = vec3(1, .86, .62), m = S({ roughness: .4 }); m.userData.glow = c.mul(U.night.mul(2.6).add(.05)); return finish(m, c.mul(.5), float(1)); }
 
-  const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'), kind = name; if (ROAD.test(name)) name = 'asphalt'; let at = uv(), c = baseColor(name, at), r = float(.8), ao = float(1);
+  const m = S({ roughness: .8, metalness: 0 }), bark = name.startsWith('bark'), kind = name; if (ROAD.test(name)) name = 'asphalt';
+  const at = uv(), granite = name === 'granite_pink' || name === 'granite_grey';
+  let sample = T;
+  if (granite) sample = graniteSampler(at);
+  else if (name === 'wall_stain' || name === 'wall_black') sample = retainingWallSampler(at);
+  let c = baseColor(name, at, sample), r = float(.8), ao = float(1);
   if (GROUND.test(name)) { const far = baseColor(name, uv().mul(.31).add(.37)), k = T('grunge', wx.xz.mul(.045)).b; c = mix(c, far, smoothstep(.35, .7, k).mul(.55)); c = c.mul(mix(.80, 1.18, T('grunge', wx.xz.mul(.021).add(.3)).b)); if (name === 'asphalt') {
     c = mix(vec3(dot(c, vec3(.333))), c, .4).mul(1.05).add(.004);                                            // 補鋪的柏油：新的偏黑、細料飽滿，舊的泛白；龜裂只在部分區域出現
     if (kind !== name) { c = kind === 'asphalt_new' ? mix(c, vec3(.030), .42).mul(.80) : c.mul(1.22).add(.007); }
     const fresh = kind === 'asphalt_new', rd = T('grunge_road', wx.xz.mul(.13)), spot = smoothstep(.46, .66, T('grunge', wx.xz.mul(.017).add(.61)).b); c = c.mul(mix(.80, 1.20, rd.b)); c = mix(c, vec3(.011), smoothstep(.2, .75, rd.r).mul(fresh ? .12 : .82).mul(spot.mul(.8).add(fresh ? 0 : .2)));
   } }
-  if (has(name + '_arm')) { const a = T(name + '_arm'); ao = a.r; r = a.g; m.metalnessNode = a.b; }
-  if (has(name + '_n')) m.normalNode = normalMap(T(name + '_n'), vec2(name === 'asphalt' ? .8 : 1));
+  if (has(name + '_arm')) { const a = sample(name + '_arm', at); ao = a.r; r = a.g; m.metalnessNode = a.b; }
+  if (has(name + '_n')) m.normalNode = normalMap(sample(name + '_n', at), vec2(name === 'asphalt' ? .8 : 1));
+  if (granite) {
+    // 讓深色礦粒和亮晶面在斜光下也能分辨。
+    const mineral = smoothstep(.045, .30, dot(c, vec3(.30, .59, .11))).sub(.5);
+    c = c.mul(mineral.mul(.38).add(1));
+    r = r.sub(mineral.mul(.18));
+  }
+  if (name === 'class_wood') ({ color: c, rough: r } = woodFinish(at, c, r));
   if (WEATHER.test(name)) {                                           // 牆面：大尺度色差 + 垂直流痕 + 近地髒汙
     const g = T('grunge', wall.mul(.13)).b, s = T('grunge', vec2(wall.x.mul(.9), wall.y.mul(.07))).b, foot = smoothstep(1.1, 0, wx.y).mul(T('grunge', wall.mul(.6)).b);
     const soft = /^(wall_|tile_ochre|tile_tan|tile_apt|tile_house|tile_map|tile_wing|tile_amber|tile_tower|tile_brown)/.test(name);              // 校舍的漆面與磁磚較新，流痕較淡
@@ -296,6 +361,6 @@ const shadowMats = {}; export function shadowMaterial(name) {
 export async function loadTextures(loader, tier, onEach) {
   const want = files[tier].filter(n => nodes.has(n)); let i = 0;
   await Promise.all(Array.from({ length: tier === 'lo' ? 8 : 3 }, async () => { while (i < want.length) { const n = want[i++]; try {
-    const t = await loader.loadAsync(`./tex/${tier}/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tier === 'lo' ? 4 : 8; t.colorSpace = /(_n|_arm|^grunge|^grunge_road)$/.test(n) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.needsUpdate = true;
+    const t = await loader.loadAsync(`./tex/${tier}/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tier === 'lo' ? 4 : 8; t.colorSpace = textureKind(n) === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true;
     const old = nodes.get(n)[0].value; for (const x of nodes.get(n)) x.value = t; old.dispose(); } catch (e) { console.warn('貼圖載入失敗', n, e); } onEach?.(1 / want.length); } }));
 }

@@ -1,7 +1,8 @@
 // 使用正式的材質與載入器排程，模擬貼圖回傳，確認低階、近景補載及切換。
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { Texture } from 'three/webgpu';
+import { Texture, NoColorSpace, SRGBColorSpace } from 'three/webgpu';
+import { read as readKTX2, KHR_DF_TRANSFER_SRGB } from 'three/addons/libs/ktx-parse.module.js';
 import { terrain } from '../src/terrain.js';
 import { initBirds, initGround, initMaterials, material, clothMaterial, loadTextures, nodes } from '../src/materials.js';
 import { sharedMaps, tints, median } from '../src/texture-variants.js';
@@ -45,6 +46,9 @@ for (const tier of ['lo', 'hi']) {
   for (const n of index[tier].filter(n => nodes.has(n))) {
     const t = requests.get('./' + tex(n));
     assert(t, n);
+    const dfd = readKTX2(read(tex(n))).dataFormatDescriptor[0];
+    assert.equal(t.colorSpace, dfd.transferFunction === KHR_DF_TRANSFER_SRGB ? SRGBColorSpace : NoColorSpace, tex(n));
+    if (n === 'wear') assert.equal(t.colorSpace, NoColorSpace, 'wear stores masks, not RGB color');
     for (const ref of nodes.get(n)) assert.equal(ref.value, t, n);
   }
   console.log(tier, requests.size, 'textures, bytes saved:', skipped.reduce((s, n) => s + size(n), 0));
